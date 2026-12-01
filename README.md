@@ -4,7 +4,7 @@ Simulação de um robô agrícola que percorre uma lavoura, decide por conta pr�
 quais plantas tratar e volta à base gerenciando a própria energia. O mapa não é
 digitado à mão: ele é extraído de uma imagem aérea da lavoura.
 
-Projeto final da disciplina de **Inteligência Artificial** — Bacharelado em Ciência
+Projeto final da disciplina de **Tópicos** — Bacharelado em Ciência
 da Computação, Instituto de Ciências Exatas e Tecnológicas, **Universidade Federal
 de Jataí (UFJ)**.
 
