@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robô Agrícola Autônomo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🚜%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f2ec; --card: #ffffff; --ink: #1c2620; --muted: #66746b; --line: #e3dfd3; --track: #e7e3d8;
+    --acc: #2e7d32; --acc-ink: #fff; --acc-soft: #e5f1e6; --err: #b3261e; --err-soft: #fbe9e7;
+    --praga: #d84315; --saudavel: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111517; --card: #1a2023; --ink: #e8eee9; --muted: #98a79e; --line: #2c3639; --track: #2a3336;
+      --acc: #66bb6a; --acc-ink: #0b1f0d; --acc-soft: #1d3220; --err: #ff8a80; --err-soft: #3b1f1d;
+      --praga: #ff8a65; --saudavel: #81c784;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* ---------- topo ---------- */
+  .topo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 9px 28px; background: var(--card);
+          border-bottom: 1px solid var(--line); }
+  .marca { font-weight: 700; font-size: 18px; margin-right: auto; }
+  .acoes { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .acoes label { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  select, .btn, summary.btn { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px;
+                              cursor: pointer; }
+  select:hover, .btn:hover:not(:disabled), summary.btn:hover { border-color: var(--acc); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  details.ajustes { position: relative; }
+  details.ajustes summary { list-style: none; }
+  details.ajustes summary::-webkit-details-marker { display: none; }
+  .painel-ajustes { position: absolute; right: 0; top: calc(100% + 8px); width: 330px; z-index: 30; padding: 16px;
+                    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+                    box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+  @media (max-width: 520px) { .painel-ajustes { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
+  .ajuste { margin-bottom: 16px; }
+  .ajuste:last-child { margin-bottom: 0; }
+  .ajuste > label, .ajuste > .rotulo { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; }
+  .ajuste output { color: var(--acc); font-variant-numeric: tabular-nums; }
+  .ajuste input[type=range] { width: 100%; accent-color: var(--acc); margin: 6px 0 2px; }
+  .ajuste select { width: 100%; margin-top: 6px; }
+  .ajuste p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .ajuste.check label { font-weight: 400; gap: 10px; justify-content: flex-start; align-items: flex-start; cursor: pointer; }
+  .ajuste.check input { margin-top: 4px; accent-color: var(--acc); }
+  input:disabled { opacity: .4; }
+
+  /* ---------- página ---------- */
+  .pagina { max-width: 1180px; margin: 0 auto; padding: 16px 28px 40px; }
+  @media (max-width: 700px) { .pagina { padding: 16px 14px 40px; } .topo { padding: 10px 14px; } }
+  .aviso { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: var(--err-soft); color: var(--err);
+           border: 1px solid var(--err); font-size: 15px; }
+
+  .manchete { margin-bottom: 14px; min-height: 112px; }
+  .fase { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .04em;
+          text-transform: uppercase; color: var(--muted); }
+  .fase i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .manchete h1 { margin: 2px 0 4px; font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15; letter-spacing: -.01em; }
+  .manchete p { margin: 0; color: var(--muted); font-size: 16.5px; max-width: 90ch; }
+
+  .colunas { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .colunas { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- mapa ---------- */
+  .vistas { display: flex; width: max-content; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 0 auto 12px; }
+  .vistas button { border: 0; background: none; padding: 6px 14px; cursor: pointer; font-size: 14px; color: var(--muted); }
+  .vistas button[aria-pressed="true"] { background: var(--acc-soft); color: var(--acc); font-weight: 700; }
+  /* O mapa nunca passa da altura da janela: título, mapa e controles cabem juntos na tela. */
+  .mapa-caixa { position: relative; width: min(100%, max(300px, calc(100vh - 370px))); margin: 0 auto;
+                border-radius: 10px; overflow: hidden; background: #ebd9b8; }
+  .mapa-caixa canvas { display: block; width: 100%; }
+  .mapa-caixa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #111; }
+  .carregando { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,28,22,.55); color: #fff;
+                font-weight: 600; text-align: center; }
+  .legenda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; color: var(--ink); }
+  .legenda span { display: inline-flex; align-items: center; gap: 8px; }
+  .legenda i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
+  .nota-foto { margin: 10px auto 0; font-size: 14px; color: var(--muted); max-width: 60ch; }
+
+  /* ---------- player ---------- */
+  .player { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .player .play { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); font-weight: 700; min-width: 136px; padding: 9px 16px; }
+  .player .passo { width: 40px; padding: 8px 0; font-size: 18px; line-height: 1; }
+  .player input[type=range] { flex: 1; min-width: 120px; height: 22px; -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; }
+  .player input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+      background: linear-gradient(to right, var(--acc) var(--p, 0%), var(--track) var(--p, 0%)); }
+  .player input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+  .player input[type=range]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--acc); }
+  .player input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px;
+      border-radius: 50%; background: var(--card); border: 3px solid var(--acc); }
+  .player input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 3px solid var(--acc); }
+  .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 5.5em; text-align: right; }
+
+  /* ---------- lateral ---------- */
+  .lateral { display: grid; gap: 16px; }
+  .medidor { margin-bottom: 12px; }
+  .med-topo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .med-topo strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .trilho { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+  .trilho i { display: block; height: 100%; border-radius: 5px; transition: width .25s, background-color .25s; }
+
+  .progresso-topo { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px;
+                    padding-top: 14px; border-top: 1px solid var(--line); }
+  .progresso-topo strong { font-size: 20px; }
+  .pontos { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; min-height: 14px; }
+  .pontos i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--acc); }
+  .pontos i.feito { background: var(--acc); }
+  .contagens { display: flex; gap: 18px; color: var(--muted); font-size: 14px; }
+  .contagens b { color: var(--ink); font-size: 16px; }
+
+  .ia-vazio { margin: 0; color: var(--muted); font-size: 15px; }
+  .veredito { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .veredito strong { font-size: 26px; letter-spacing: .01em; }
+  .veredito.praga strong { color: var(--praga); }
+  .veredito.saudavel strong { color: var(--saudavel); }
+  .veredito span { color: var(--muted); font-size: 14px; }
+  .mini { margin: 12px 0 8px; font-size: 13.5px; color: var(--muted); }
+  .fator { margin-bottom: 10px; }
+  .fator .nome { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 3px; }
+  .fator .nome em { font-style: normal; color: var(--muted); }
+  .fbarra { position: relative; height: 10px; border-radius: 5px; background: var(--track); }
+  .fbarra::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--muted); opacity: .5; }
+  .fbarra i { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+  .fleg { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
+
+  .resultado { border-color: var(--acc); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tile { background: var(--acc-soft); border-radius: 12px; padding: 10px 12px; }
+  .tile small { display: block; color: var(--muted); font-size: 12.5px; }
+  .tile strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+  details.mais { margin-top: 14px; }
+  details.mais summary { cursor: pointer; font-weight: 600; color: var(--acc); font-size: 14.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .selo { padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+  .selo.pulverizado { background: #ffe3dd; color: #9a2a12; }
+  .selo.preservado { background: #dcefdc; color: #1f5e24; }
+  .selo.outro { background: var(--track); color: var(--muted); }
+  ol.registro { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; color: var(--muted); }
+  details.tecnico { padding: 0 2px; }
+  details.tecnico summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="marca">🚜 Robô Agrícola</div>
+  <div class="acoes">
+    <label>Lavoura <select id="lavoura" aria-label="Lavoura"></select></label>
+    <button class="btn" id="enviar" type="button">Enviar foto</button>
+    <input type="file" id="arquivo" accept="image/png,image/jpeg" hidden>
+    <details class="ajustes" id="ajustes">
+      <summary class="btn">Ajustes</summary>
+      <div class="painel-ajustes">
+        <div class="ajuste">
+          <label for="grid">Detalhe do mapa <output id="grid-v" for="grid"></output></label>
+          <input type="range" id="grid" min="6" max="24" step="1">
+          <p>Mais células deixam o mapa mais fiel à foto, mas os trajetos ficam mais longos.</p>
+        </div>
+        <div class="ajuste">
+          <label for="inspecao">Pontos extras para verificar <output id="inspecao-v" for="inspecao"></output></label>
+          <input type="range" id="inspecao" min="0" max="10" step="1">
+          <p>Trechos de lavoura menos vigorosos que o robô confere, além das manchas vermelhas.</p>
+        </div>
+        <div class="ajuste">
+          <label for="cenario">Cenário da IA</label>
+          <select id="cenario">
+            <option value="AUTO">Automático (lê a foto)</option>
+            <option value="PRAGA">Forçar: tudo é praga</option>
+            <option value="SAUDAVEL">Forçar: tudo é saudável</option>
+          </select>
+        </div>
+        <div class="ajuste check">
+          <label><input type="checkbox" id="ortools"><span>Ordenar com OR-Tools<p>Gera um trajeto planejado menor, mas a missão real costuma ficar pior (veja o README).</p></span></label>
+        </div>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main class="pagina">
+  <div class="aviso" id="aviso" role="alert" hidden></div>
+
+  <section class="manchete" aria-live="polite" aria-atomic="true">
+    <div class="fase"><i id="fase-ponto"></i><span id="fase-nome">Preparando</span></div>
+    <h1 id="titulo">Preparando a missão…</h1>
+    <p id="sub"></p>
+  </section>
+
+  <div class="colunas">
+    <section class="card" aria-label="Mapa da lavoura">
+      <div class="vistas" id="vistas" role="group" aria-label="O que mostrar" hidden>
+        <button type="button" data-vista="mapa" aria-pressed="true">Mapa do robô</button>
+        <button type="button" data-vista="foto" aria-pressed="false">Foto aérea</button>
+      </div>
+      <div class="mapa-caixa" id="caixa">
+        <canvas id="mapa" role="img" aria-label="Mapa da lavoura com o robô"></canvas>
+        <img id="foto" alt="Foto aérea da lavoura" hidden>
+        <div class="carregando" id="carregando" hidden>Calculando a missão…</div>
+      </div>
+      <p class="nota-foto" id="nota-foto" hidden></p>
+
+      <div class="player">
+        <button class="btn passo" id="b-ant" type="button" aria-label="Passo anterior" title="Passo anterior (←)">‹</button>
+        <button class="btn play" id="b-play" type="button" title="Espaço">Reproduzir</button>
+        <button class="btn passo" id="b-prox" type="button" aria-label="Próximo passo" title="Próximo passo (→)">›</button>
+        <input type="range" id="slider" min="0" max="0" value="0" aria-label="Momento da missão">
+        <span class="num" id="contador">—</span>
+        <select id="velocidade" aria-label="Velocidade">
+          <option value="0.5">0,5×</option><option value="1" selected>1×</option>
+          <option value="2">2×</option><option value="4">4×</option>
+        </select>
+      </div>
+    </section>
+
+    <aside class="lateral">
+      <section class="card" aria-label="Situação do robô">
+        <h2>Situação do robô</h2>
+        <div class="medidor"><div class="med-topo"><span>Bateria</span><strong id="bat-v">—</strong></div><div class="trilho"><i id="bat-b" style="width:0"></i></div></div>
+        <div class="medidor"><div class="med-topo"><span>Tanque de defensivo</span><strong id="tan-v">—</strong></div><div class="trilho"><i id="tan-b" style="width:0;background:#1e88e5"></i></div></div>
+        <div class="progresso-topo"><span>Pontos verificados</span><strong id="prog-v">—</strong></div>
+        <div class="pontos" id="pontos"></div>
+        <div class="contagens"><span id="n-pulv"></span><span id="n-rec"></span></div>
+      </section>
+
+      <section class="card" id="ia-card" aria-label="Decisão da inteligência artificial">
+        <h2>O que a IA decidiu</h2>
+        <div id="ia"></div>
+      </section>
+
+      <section class="card resultado" id="resultado" aria-label="Resultado da missão" hidden></section>
+
+      <section class="card" aria-label="Legenda do mapa">
+        <h2>Como ler o mapa</h2>
+        <div class="legenda" id="legenda"></div>
+      </section>
+
+      <details class="tecnico">
+        <summary>Registro técnico do robô</summary>
+        <ol class="registro" id="registro"></ol>
+      </details>
+    </aside>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const MANUAL = "manual";
+const COR = { 0: "#ebd9b8", 1: "#40454d", 2: "#47a652", 3: "#e64d26", 4: "#26b3bf", 5: "#8ccc66" };
+const FASES = {
+  SelecionandoAlvo: { nome: "Planejando",        cor: "#78909c" },
+  IndoParaAlvo:     { nome: "A caminho",         cor: "#1e88e5" },
+  AnalisandoPlanta: { nome: "Analisando",        cor: "#f9a825" },
+  Pulverizando:     { nome: "Pulverizando",      cor: "#e53935" },
+  RetornandoBase:   { nome: "Voltando à base",   cor: "#8e24aa" },
+  Recarregando:     { nome: "Recarregando",      cor: "#00897b" },
+  Concluido:        { nome: "Concluído",         cor: "#43a047" },
+  FalhaCritica:     { nome: "Falha",             cor: "#7b1f1f" },
+};
+const NOMES_FATOR = {
+  intensidade_verde: "Cor da folha",
+  area_foliar_cm2: "Tamanho da folha",
+  altura_cm: "Altura da planta",
+};
+const REDUZIR = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const S = {
+  sel: { imagem: null, grid: 10, inspecao: 4, cenario: "AUTO", ortools: false },
+  imagens: [], quadros: [], linhas: 10, colunas: 10, base: [0, 0], tanqueMax: 20, total: 0,
+  foto: null, resumo: null, vista: "mapa",
+  idx: 0, playing: false, speed: 1, timer: null, anim: null, raf: 0, token: 0,
+};
+
+/* ------------------------------------------------------------- util ----- */
+const esc = (t) => { const d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; };
+const igual = (a, b) => a[0] === b[0] && a[1] === b[1];
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+function aviso(msg) {
+  const el = $("#aviso");
+  el.hidden = !msg; el.textContent = msg || "";
+}
+async function api(url, opcoes) {
+  let r;
+  try { r = await fetch(url, opcoes); }
+  catch { throw new Error("Não consegui falar com o servidor. Ele ainda está rodando?"); }
+  let corpo = null;
+  try { corpo = await r.json(); } catch { /* sem JSON */ }
+  if (!r.ok) throw new Error((corpo && corpo.erro) || `Erro ${r.status}`);
+  return corpo;
+}
+
+/* ----------------------------------------------------- narração --------- */
+function narrar(q) {
+  const d = q.decisao;
+  switch (q.estado) {
+    case "SelecionandoAlvo":
+      return ["Escolhendo o próximo ponto a visitar",
+              "O robô vê qual ponto suspeito está mais perto e confere se a bateria dá para ir e voltar."];
+    case "IndoParaAlvo":
+      return ["Indo até o ponto suspeito",
+              "Segue o caminho mais curto (algoritmo A*), desviando dos obstáculos e evitando pisar na lavoura."];
+    case "AnalisandoPlanta":
+      if (!d) return ["Chegou ao ponto. Analisando a planta…",
+                      "A IA olha a cor, o tamanho da folha e a altura para decidir: é praga ou planta saudável?"];
+      return d.classe === "PRAGA"
+        ? ["A IA concluiu: é praga", `Certeza de ${d.confianca}%. O robô vai pulverizar este ponto.`]
+        : ["A IA concluiu: planta saudável", `Certeza de ${d.confianca}%. Sem defensivo aqui: o robô poupa produto e bateria.`];
+    case "Pulverizando":
+      return ["Pulverizando a praga",
+              "A bomba gasta bateria e esvazia o tanque. Sem carga, o robô fica mais leve e gasta menos para andar."];
+    case "RetornandoBase":
+      return q.motivo === "RECARGA"
+        ? ["Voltando à base para recarregar", "A bateria ou o defensivo não bastam para o próximo ponto."]
+        : ["Voltando à base", "Não há mais pontos a visitar."];
+    case "Recarregando":
+      return ["Recarregando na base", "Repõe a bateria e enche o tanque de defensivo."];
+    case "Concluido":
+      return ["Missão concluída",
+              S.total ? `${S.resumo.alvos_atendidos} de ${S.total} pontos atendidos.` : "Nenhum ponto suspeito nesta imagem."];
+    case "FalhaCritica":
+      return ["Missão interrompida", q.log];
+    default:
+      return [q.estado, ""];
+  }
+}
+
+/* ------------------------------------------------------- mapa ----------- */
+const cv = $("#mapa");
+
+function posAtual(q) {                       // posição do robô, interpolada durante a animação
+  if (!S.anim) return q.pos;
+  const k = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur);
+  const e = k * k * (3 - 2 * k);
+  return [S.anim.de[0] + (S.anim.para[0] - S.anim.de[0]) * e, S.anim.de[1] + (S.anim.para[1] - S.anim.de[1]) * e];
+}
+
+function desenharMapa() {
+  const q = S.quadros[S.idx]; if (!q) return;
+  const R = S.linhas, C = S.colunas;
+  const caixa = $("#caixa");
+  const W = Math.floor(caixa.clientWidth), H = Math.round(W * R / C);
+  if (W < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px";
+  }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const c = W / C, cx = (col) => (col + 0.5) * c, cy = (lin) => (lin + 0.5) * c;
+  const grid = q.gridAtual;
+
+  // terreno
+  for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
+    g.fillStyle = COR[grid[r * C + k]] || "#fff";
+    g.fillRect(k * c, r * c, c + 0.6, c + 0.6);
+  }
+  g.strokeStyle = "rgba(255,255,255,.30)"; g.lineWidth = 1; g.beginPath();
+  for (let i = 1; i < C; i++) { g.moveTo(i * c, 0); g.lineTo(i * c, H); }
+  for (let i = 1; i < R; i++) { g.moveTo(0, i * c); g.lineTo(W, i * c); }
+  g.stroke();
+
+  const robo = posAtual(q);
+
+  // trajeto da viagem atual (desde a última vez que saiu da base)
+  let j = S.idx; while (j > 0 && !igual(S.quadros[j].pos, S.base)) j--;
+  g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(3, c * 0.11);
+  for (let i = j + 1; i <= S.idx; i++) {
+    const a = S.quadros[i - 1].pos, b = i === S.idx ? robo : S.quadros[i].pos;
+    if (igual(a, S.quadros[i].pos) && i !== S.idx) continue;
+    if (igual(a, b)) continue;
+    const volta = S.quadros[i].estado === "RetornandoBase";
+    g.strokeStyle = volta ? "rgba(142,36,170,.85)" : "rgba(30,136,229,.85)";
+    g.setLineDash(volta ? [c * 0.2, c * 0.16] : []);
+    g.beginPath(); g.moveTo(cx(a[1]), cy(a[0])); g.lineTo(cx(b[1]), cy(b[0])); g.stroke();
+  }
+  g.setLineDash([]);
+
+  // marcas por cima do trajeto: ponto suspeito (anel) e pontos já resolvidos (✓)
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
+    const v = grid[r * C + k];
+    if (v === "3") {
+      g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, c * 0.07);
+      g.beginPath(); g.arc(cx(k), cy(r), c * 0.24, 0, 7); g.stroke();
+    } else if (v === "4" || v === "5") {
+      g.fillStyle = v === "4" ? "#fff" : "#24531a";
+      g.font = `700 ${c * 0.5}px system-ui, sans-serif`; g.fillText("✓", cx(k), cy(r) + c * 0.02);
+    }
+  }
+
+  // ponto que o robô está visitando agora
+  if (q.alvo) {
+    g.strokeStyle = "#ffd600"; g.lineWidth = Math.max(3, c * 0.09);
+    g.strokeRect(q.alvo[1] * c + 2, q.alvo[0] * c + 2, c - 4, c - 4);
+  }
+
+  // base
+  const bx = S.base[1] * c, by = S.base[0] * c, m = c * 0.1;
+  g.fillStyle = "#0d47a1"; g.beginPath(); g.roundRect(bx + m, by + m, c - 2 * m, c - 2 * m, c * 0.18); g.fill();
+  g.fillStyle = "#fff"; g.font = `800 ${c * 0.5}px system-ui, sans-serif`; g.fillText("B", cx(S.base[1]), cy(S.base[0]) + c * 0.03);
+
+  // robô, com um halo que mostra o que ele está fazendo
+  const rx = cx(robo[1]), ry = cy(robo[0]);
+  const halo = { AnalisandoPlanta: "rgba(249,168,37,.55)", Pulverizando: "rgba(38,179,191,.6)", Recarregando: "rgba(67,160,71,.55)" }[q.estado];
+  if (halo) { g.fillStyle = halo; g.beginPath(); g.arc(rx, ry, c * 0.62, 0, 7); g.fill(); }
+  g.fillStyle = "#ffd600"; g.strokeStyle = "#1b1b1b"; g.lineWidth = Math.max(2, c * 0.06);
+  g.beginPath(); g.arc(rx, ry, c * 0.36, 0, 7); g.fill(); g.stroke();
+  g.font = `${c * 0.44}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+  g.fillStyle = "#000"; g.fillText("🚜", rx, ry + c * 0.03);
+}
+window.addEventListener("resize", () => desenharMapa());
+
+function iniciarAnim(de, para, dur) {
+  S.anim = { de, para, t0: performance.now(), dur };
+  if (!S.raf) S.raf = requestAnimationFrame(loopAnim);
+}
+function cancelarAnim() { S.anim = null; }
+function loopAnim() {
+  S.raf = 0;
+  if (!S.anim) return;
+  if (performance.now() - S.anim.t0 >= S.anim.dur) { S.anim = null; desenharMapa(); return; }
+  desenharMapa(); S.raf = requestAnimationFrame(loopAnim);
+}
+
+/* ------------------------------------------------- painéis laterais ------ */
+function corBateria(p) { return p < 25 ? "#e53935" : p < 50 ? "#f9a825" : "#43a047"; }
+
+function atualizarLateral(q) {
+  $("#bat-v").textContent = Math.round(q.bateria) + "%";
+  $("#bat-b").style.width = Math.max(0, Math.min(100, q.bateria)) + "%";
+  $("#bat-b").style.background = corBateria(q.bateria);
+  $("#tan-v").textContent = `${Math.round(q.tanque)} / ${Math.round(S.tanqueMax)} L`;
+  $("#tan-b").style.width = (S.tanqueMax ? Math.max(0, Math.min(100, q.tanque / S.tanqueMax * 100)) : 0) + "%";
+
+  const feitos = S.total - q.restantes;
+  $("#prog-v").textContent = S.total ? `${feitos} de ${S.total}` : "Nenhum ponto";
+  $("#pontos").innerHTML = Array.from({ length: S.total }, (_, i) => `<i class="${i < feitos ? "feito" : ""}"></i>`).join("");
+  const plural = (n, um, varios) => `<b>${n}</b> ${n === 1 ? um : varios}`;
+  $("#n-pulv").innerHTML = plural(q.pulverizacoes, "pulverização", "pulverizações");
+  $("#n-rec").innerHTML = plural(q.recargas, "recarga", "recargas");
+
+  const d = q.decisao;
+  if (!d) {
+    $("#ia").innerHTML = `<p class="ia-vazio">A IA entra em ação quando o robô chega a um ponto suspeito. Ela lê a cor, o tamanho da folha e a altura da planta.</p>`;
+  } else {
+    const praga = d.classe === "PRAGA";
+    const escala = Math.max(0.2, ...d.fatores.map(f => Math.abs(f.valor)));
+    const l = d.leitura || [];
+    const valores = [`${Math.round(l[0])} de 255`, `${Math.round(l[1])} cm²`, `${Math.round(l[2])} cm`];
+    const nomes = ["intensidade_verde", "area_foliar_cm2", "altura_cm"];
+    const fatores = d.fatores.map((f) => {
+      const w = Math.min(50, Math.abs(f.valor) / escala * 50);
+      const estilo = f.valor >= 0 ? `left:50%;width:${w}%;background:var(--praga)` : `right:50%;width:${w}%;background:var(--saudavel)`;
+      const v = l.length ? valores[nomes.indexOf(f.nome)] : "";
+      return `<div class="fator"><div class="nome"><span>${esc(NOMES_FATOR[f.nome] || f.nome)}</span><em>${esc(v || "")}</em></div>
+              <div class="fbarra"><i style="${estilo}"></i></div></div>`;
+    }).join("");
+    $("#ia").innerHTML = `
+      <div class="veredito ${praga ? "praga" : "saudavel"}"><strong>${praga ? "Praga" : "Saudável"}</strong><span>certeza de ${d.confianca}%</span></div>
+      ${fatores ? `<p class="mini">O que pesou na decisão:</p>${fatores}
+        <div class="fleg"><span>← aponta saudável</span><span>aponta praga →</span></div>` : ""}`;
+  }
+
+  // registro técnico: as 5 mensagens mais recentes (sem repetir)
+  const msgs = [];
+  for (let i = S.idx; i >= 0 && msgs.length < 5; i--) {
+    const m = S.quadros[i].log; if (m && !msgs.includes(m)) msgs.push(m);
+  }
+  $("#registro").innerHTML = msgs.map(m => `<li>${esc(m)}</li>`).join("");
+
+  atualizarResultado();
+}
+
+function atualizarResultado() {
+  const box = $("#resultado"), r = S.resumo;
+  const fim = r && S.idx === S.quadros.length - 1 && S.quadros[S.idx].estado !== "FalhaCritica";
+  box.hidden = !fim;
+  $("#ia-card").hidden = fim;                // no fim não há decisão em curso: o resultado ocupa o lugar
+  if (!fim) return;
+  const selo = (a) => a === "PULVERIZADO" ? `<span class="selo pulverizado">Pulverizado</span>`
+    : a === "PRESERVADO" ? `<span class="selo preservado">Preservado</span>` : `<span class="selo outro">${esc(a)}</span>`;
+  const linhas = r.alvos.map(a => `<tr><td>linha ${a.pos[0] + 1}, coluna ${a.pos[1] + 1}</td><td>${selo(a.acao)}</td>
+      <td>${a.confianca != null ? a.confianca + "%" : "—"}</td></tr>`).join("");
+  box.innerHTML = `<h2>Resultado da missão</h2>
+    <div class="tiles">
+      <div class="tile"><small>Pontos atendidos</small><strong>${r.alvos_atendidos} / ${r.alvos_total}</strong></div>
+      <div class="tile"><small>Defensivo poupado</small><strong>${r.litros_poupados} L</strong></div>
+      <div class="tile"><small>Pulverizações</small><strong>${r.pulverizacoes}</strong></div>
+      <div class="tile"><small>Recargas</small><strong>${r.recargas}</strong></div>
+    </div>
+    <details class="mais"><summary>Ver ponto a ponto</summary>
+      <table><thead><tr><th>Ponto</th><th>Ação</th><th>Certeza</th></tr></thead><tbody>${linhas || '<tr><td colspan="3">Nenhum ponto processado.</td></tr>'}</tbody></table>
+      <p class="mini">Percorreu ${r.distancia} blocos e gastou ${r.energia}% de bateria no total.</p>
+    </details>`;
+}
+
+/* ------------------------------------------------------- tela ----------- */
+function atualizarTudo() {
+  const q = S.quadros[S.idx]; if (!q) return;
+  const f = FASES[q.estado] || { nome: q.estado, cor: "#999" };
+  const [titulo, sub] = narrar(q);
+  $("#fase-nome").textContent = f.nome; $("#fase-ponto").style.background = f.cor;
+  $("#titulo").textContent = titulo; $("#sub").textContent = sub;
+  cv.setAttribute("aria-label", `Mapa da lavoura. ${titulo}`);
+  atualizarLateral(q);
+  atualizarPlayer();
+  desenharMapa();
+}
+
+function atualizarPlayer() {
+  const n = S.quadros.length, ultimo = n - 1;
+  const sl = $("#slider");
+  sl.max = Math.max(0, ultimo); sl.value = S.idx; sl.disabled = n === 0;
+  sl.style.setProperty("--p", (ultimo > 0 ? S.idx / ultimo * 100 : 0) + "%");
+  $("#contador").textContent = n ? `${S.idx + 1} / ${n}` : "—";
+  const fim = n > 0 && S.idx >= ultimo;
+  $("#b-play").textContent = S.playing ? "Pausar" : fim ? "Rever" : "Reproduzir";
+  $("#b-ant").disabled = n === 0 || S.idx <= 0;
+  $("#b-prox").disabled = n === 0 || fim;
+}
+
+function ir(n, { animar = false } = {}) {
+  if (!S.quadros.length) return;
+  const novo = Math.max(0, Math.min(S.quadros.length - 1, n)), ant = S.idx;
+  S.idx = novo;
+  const p = S.quadros[ant], q = S.quadros[novo];
+  if (animar && !REDUZIR && novo === ant + 1 && !igual(p.pos, q.pos)) {
+    iniciarAnim(p.pos, q.pos, Math.min(260, p.pausa * 1000 / S.speed * 0.85));
+  } else cancelarAnim();
+  atualizarTudo();
+}
+
+/* ------------------------------------------------------ reprodução ------- */
+function cancelarTimer() { clearTimeout(S.timer); S.timer = null; }
+function agendar() {
+  cancelarTimer();
+  if (!S.playing) return;
+  const q = S.quadros[S.idx];
+  S.timer = setTimeout(passo, Math.max(60, q.pausa * 1000 / S.speed));   // mesmo ritmo do projeto original
+}
+function passo() {
+  S.timer = null;
+  if (!S.playing) return;
+  if (S.idx < S.quadros.length - 1) { ir(S.idx + 1, { animar: true }); agendar(); }
+  else definirPlay(false);
+}
+function definirPlay(v) {
+  S.playing = v && S.quadros.length > 0;
+  if (S.playing) { if (S.idx >= S.quadros.length - 1) ir(0); agendar(); } else cancelarTimer();
+  atualizarPlayer();
+}
+const pausarEIr = (n) => { definirPlay(false); ir(n); };
+
+$("#b-play").addEventListener("click", (e) => { definirPlay(!S.playing); e.currentTarget.blur(); });
+$("#b-ant").addEventListener("click", (e) => { pausarEIr(S.idx - 1); e.currentTarget.blur(); });
+$("#b-prox").addEventListener("click", (e) => { pausarEIr(S.idx + 1); e.currentTarget.blur(); });
+$("#slider").addEventListener("input", (e) => pausarEIr(+e.target.value));
+$("#velocidade").addEventListener("change", (e) => { S.speed = +e.target.value; if (S.playing) agendar(); });
+
+document.addEventListener("keydown", (e) => {
+  const t = e.target, tag = t.tagName;
+  if (tag === "SELECT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const noSlider = t.id === "slider";
+  if (tag === "INPUT" && !noSlider) return;                     // outros campos usam as próprias teclas
+  const passoN = e.shiftKey ? 10 : 1;
+  if (e.key === " ") { if (tag === "BUTTON") return; e.preventDefault(); definirPlay(!S.playing); }
+  else if (e.key === "ArrowRight" && !(noSlider && !e.shiftKey)) { e.preventDefault(); pausarEIr(S.idx + passoN); }
+  else if (e.key === "ArrowLeft" && !(noSlider && !e.shiftKey)) { e.preventDefault(); pausarEIr(S.idx - passoN); }
+  else if (e.key === "Home" && !noSlider) { e.preventDefault(); pausarEIr(0); }
+  else if (e.key === "End" && !noSlider) { e.preventDefault(); pausarEIr(S.quadros.length - 1); }
+});
+
+/* ------------------------------------------------- vista mapa/foto ------- */
+function atualizarVista() {
+  const temFoto = !!S.foto;
+  $("#vistas").hidden = !temFoto;
+  if (!temFoto) S.vista = "mapa";
+  const foto = S.vista === "foto";
+  $("#foto").hidden = !foto; cv.style.visibility = foto ? "hidden" : "visible";
+  document.querySelectorAll("#vistas button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.vista === S.vista)));
+  const nota = $("#nota-foto");
+  nota.hidden = !foto;
+  nota.textContent = `O robô divide a foto em ${S.colunas}×${S.linhas} células e classifica cada uma pela cor: bege é caminho, cinza é obstáculo, verde é lavoura e vermelho é ponto suspeito.`;
+}
+$("#vistas").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.vista = b.dataset.vista; atualizarVista();
+});
+
+function desenharLegenda() {
+  const item = (cor, txt, forma = "") => `<span><i style="background:${cor};${forma}"></i>${txt}</span>`;
+  $("#legenda").innerHTML = item(COR[0], "Caminho livre") + item(COR[1], "Obstáculo") + item(COR[2], "Lavoura")
+    + item(COR[3], "Ponto suspeito") + item(COR[4], "Praga tratada") + item(COR[5], "Planta saudável")
+    + item("#0d47a1", "Base") + item("#ffd600", "Robô", "border-radius:50%;border:2px solid #1b1b1b;width:13px;height:13px");
+}
+
+/* ----------------------------------------------- carregar missão --------- */
+function carregar(d) {
+  cancelarTimer(); cancelarAnim();
+  S.linhas = d.linhas; S.colunas = d.colunas; S.base = d.base; S.tanqueMax = d.tanque_max;
+  S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo;
+  let grid = null;
+  S.quadros = d.quadros.map((q) => { if (q.grid) grid = q.grid; q.gridAtual = grid; return q; });
+  S.idx = 0;
+  $("#caixa").style.aspectRatio = `${S.colunas} / ${S.linhas}`;
+  $("#foto").src = S.foto ? "/img/" + encodeURI(S.foto) : "";
+  atualizarVista();
+  atualizarTudo();
+  definirPlay(true);
+}
+
+async function simular() {
+  const meu = ++S.token;
+  $("#carregando").hidden = false; aviso(null);
+  try {
+    const d = await api("/api/simular", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.sel) });
+    if (meu === S.token) carregar(d);
+  } catch (e) {
+    if (meu === S.token) aviso(e.message);
+  } finally {
+    if (meu === S.token) $("#carregando").hidden = true;
+  }
+}
+const simularDepois = debounce(simular, 350);
+
+/* ---------------------------------------------------- ajustes/lavoura ---- */
+function refletirAjustes() {
+  const manual = S.sel.imagem === MANUAL;
+  $("#grid").value = S.sel.grid; $("#grid-v").textContent = `${S.sel.grid} × ${S.sel.grid}`;
+  $("#inspecao").value = S.sel.inspecao; $("#inspecao-v").textContent = S.sel.inspecao;
+  $("#grid").disabled = manual; $("#inspecao").disabled = manual;
+  $("#cenario").value = S.sel.cenario; $("#ortools").checked = S.sel.ortools;
+  $("#lavoura").value = S.sel.imagem;
+}
+function desenharSeletor() {
+  const sel = $("#lavoura"); sel.replaceChildren();
+  for (const im of S.imagens) {
+    const o = document.createElement("option"); o.value = im.id;
+    o.textContent = im.id.replace(/^enviadas\//, "").replace(/\.[^.]+$/, "") + (im.enviada ? " (sua foto)" : "");
+    sel.append(o);
+  }
+  const m = document.createElement("option"); m.value = MANUAL; m.textContent = "Mapa de exemplo (10×10)"; sel.append(m);
+  refletirAjustes();
+}
+async function carregarImagens() {
+  S.imagens = (await api("/api/imagens")).imagens;
+  if (!S.sel.imagem) S.sel.imagem = S.imagens.length ? S.imagens[0].id : MANUAL;
+  desenharSeletor();
+}
+
+$("#lavoura").addEventListener("change", (e) => { S.sel.imagem = e.target.value; refletirAjustes(); simular(); });
+$("#grid").addEventListener("input", (e) => { S.sel.grid = +e.target.value; refletirAjustes(); simularDepois(); });
+$("#inspecao").addEventListener("input", (e) => { S.sel.inspecao = +e.target.value; refletirAjustes(); simularDepois(); });
+$("#cenario").addEventListener("change", (e) => { S.sel.cenario = e.target.value; simular(); });
+$("#ortools").addEventListener("change", (e) => { S.sel.ortools = e.target.checked; simular(); });
+document.addEventListener("click", (e) => { const d = $("#ajustes"); if (d.open && !d.contains(e.target)) d.open = false; });
+
+/* -------------------------------------------------------- upload -------- */
+async function enviar(arquivo) {
+  if (!arquivo) return;
+  if (arquivo.size > 15 * 1024 * 1024) return aviso("A imagem passa de 15 MB.");
+  if (!/^image\/(png|jpeg)$/.test(arquivo.type)) return aviso("Use uma imagem PNG ou JPG.");
+  try {
+    const d = await api("/api/upload?nome=" + encodeURIComponent(arquivo.name), {
+      method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arquivo });
+    S.sel.imagem = d.id;
+    await carregarImagens();
+    simular();
+  } catch (e) { aviso(e.message); }
+}
+$("#enviar").addEventListener("click", () => $("#arquivo").click());
+$("#arquivo").addEventListener("change", (e) => { enviar(e.target.files[0]); e.target.value = ""; });
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); enviar(e.dataTransfer.files[0]); });
+
+/* ---------------------------------------------------------- início ------ */
+(async function iniciar() {
+  desenharLegenda();
+  try {
+    await carregarImagens();
+    if (S.imagens.some(i => i.id === "lavoura_1.png")) S.sel.imagem = "lavoura_1.png";
+    refletirAjustes();
+    await simular();
+  } catch (e) { aviso(e.message); }
+})();
+</script>
+</body>
+</html>

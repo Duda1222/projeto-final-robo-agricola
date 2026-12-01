@@ -171,6 +171,31 @@ CENARIO_TESTE = "AUTO"        # "AUTO" | "PRAGA" | "SAUDAVEL"
 `VELOCIDADE_ANIMACAO`, no topo do arquivo, controla o ritmo: `0.3` para apresentar
 rápido, `0` para rodar sem pausas.
 
+### Interface web interativa
+
+```bash
+python app_web.py          # abre http://127.0.0.1:8765
+```
+
+Roda a mesma simulação do `codigo_completo.py` (que não é alterado), mas numa
+página que **narra a missão em linguagem simples** ("Indo até o ponto suspeito",
+"A IA concluiu: é praga"…), com um mapa limpo, os medidores de bateria e tanque,
+e um cartão que mostra o que a IA decidiu e quais sensores pesaram (SHAP). No
+fim aparece o resultado: pontos atendidos, pulverizações, recargas e defensivo
+poupado.
+
+A missão é calculada em ~2 s e já sai tocando, no mesmo ritmo do projeto
+original. Dá para pausar, andar passo a passo, arrastar a linha do tempo e mudar
+a velocidade. Escolha a lavoura no topo (ou envie uma foto sua, inclusive
+arrastando o arquivo); em **Ajustes** ficam a resolução do mapa, os pontos extras
+de inspeção, o cenário da IA e o OR-Tools, e qualquer mudança recalcula na hora.
+O botão "Foto aérea" mostra a imagem original que o robô transformou no mapa.
+
+Atalhos: `Espaço` reproduz/pausa, `←` `→` andam um passo (com `Shift`, dez) e
+`Home` `End` vão ao início e ao fim. O servidor escuta só em `127.0.0.1` e usa
+apenas a biblioteca padrão para HTTP; `--porta` muda a porta e `--sem-navegador`
+não abre o navegador sozinho.
+
 ## Arquivos
 
 | Arquivo | Conteúdo |
