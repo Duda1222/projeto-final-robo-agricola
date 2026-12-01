@@ -1,0 +1,12 @@
+# Dependências obrigatórias
+numpy
+pandas
+matplotlib
+scikit-learn
+pillow
+
+# Opcionais — o projeto roda sem elas, apenas sem os recursos extras:
+#   shap          -> explicação das decisões da IA no painel de telemetria
+#   scikit-image  -> detecção de obstáculos pequenos por superpixels (SLIC)
+shap
+scikit-image
