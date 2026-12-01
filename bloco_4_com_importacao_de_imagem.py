@@ -447,6 +447,12 @@ if __name__ == "__main__":
     TAMANHO_GRID = 10                       # 10x10 mantém boa leitura e autonomia de bateria
     N_PONTOS_INSPECAO = 4                   # Alvos extras escolhidos pelo índice de vigor
     CENARIO_TESTE = "AUTO"                  # "AUTO" (sensores da imagem) | "PRAGA" | "SAUDAVEL"
+    # Ordem dos alvos. O padrão é False de propósito: o TSP do OR-Tools piora
+    # a missão real deste robô em ~23% (o tanque de uma dose força volta à base
+    # a cada pulverização, então não existe "tour"). Ver planejar_ordem_alvos.
+    USAR_ORTOOLS = False
+    GRAVAR_ANIMACAO = False                 # True salva a missão em GIF (e MP4, se houver imageio)
+    FPS_ANIMACAO = 8
     # --------------------------------------------------------------------------
 
     # 1. Carrega os dados de treinamento do Machine Learning (Bloco 1)
@@ -502,6 +508,15 @@ if __name__ == "__main__":
         X_treino=X_treino,
         y_treino=y_treino,
         leituras_sensores=leituras,
-        grupos_alvo=grupos_alvo
+        grupos_alvo=grupos_alvo,
+        usar_ortools=USAR_ORTOOLS
     )
+
+    # Gravação: ligue GRAVAR_ANIMACAO no painel acima. Os quadros são captados
+    # durante a própria missão, então o vídeo mostra exatamente o que rodou.
+    robo.gravando = GRAVAR_ANIMACAO
+
     robo.operar()
+
+    if GRAVAR_ANIMACAO:
+        robo.exportar_animacao(nome_base="missao_robo", fps=FPS_ANIMACAO)

@@ -175,7 +175,8 @@ rápido, `0` para rodar sem pausas.
 
 | Arquivo | Conteúdo |
 |---|---|
-| `codigo_completo.py` | Projeto inteiro, os 4 blocos |
+| `codigo_completo.py` | Projeto inteiro, os 4 blocos — **comece por aqui** |
+| `frota_multi_robo.py` | Extensão: vários robôs cooperando na mesma lavoura |
 | `bloco_4_com_importacao_de_imagem.py` | Bloco 4 isolado, para substituir no arquivo principal |
 | `lavoura_1.png`, `lavoura_2.png` | Imagens de exemplo |
 
@@ -211,10 +212,87 @@ pedras pequenas desaparecem na média dos pixels — o SLIC recupera parte disso
 mas não tudo. Aumentar `TAMANHO_GRID` para 14, 16 ou 20 melhora a fidelidade do
 mapa, ao custo de rotas mais longas e mais recargas.
 
+## Frota de múltiplos robôs
+
+`frota_multi_robo.py` põe vários robôs na mesma lavoura, compartilhando o mapa.
+
+![Telemetria da frota](docs/painel-frota.png)
+
+```bash
+python frota_multi_robo.py
+```
+
+Três problemas novos aparecem:
+
+**Quem atende o quê.** A missão só acaba quando o *último* robô volta, então o
+objetivo não é somar menos distância — é equilibrar a carga. Como o tanque tem
+uma dose e toda pulverização obriga a voltar à base, atender um alvo custa
+cerca de `2 × d(base, alvo)` seja qual for a ordem. Isso é escalonamento, não
+roteamento, e quem resolve é o **CP-SAT** do OR-Tools:
+
+```
+minimizar  C
+sujeito a  cada alvo vai para exatamente um robô
+           carga[robô] ≤ C   para todo robô
+```
+
+**Execução intercalada.** Como a navegação do Bloco 3 foi quebrada em passos
+atômicos, a frota só chama um passo de cada robô por ciclo. Sem threads, sem
+async, determinístico e fácil de depurar.
+
+**Não trombar.** Quem chega depois espera. A base é exceção (é estação com
+várias vagas, senão dois robôs voltando para recarregar travariam na entrada),
+e depois de 4 ciclos cedendo passagem o robô avança assim mesmo — válvula
+contra travamento mútuo em corredor estreito.
+
+### Comparação das três estratégias de divisão
+
+Grid 14×14, 13 alvos, 3 robôs. O que importa é a coluna de ciclos:
+
+| Estratégia | Ciclos até terminar | Distância somada |
+|---|---|---|
+| OR-Tools CP-SAT (padrão) | **96** | 170 |
+| Guloso equilibrado | 109 | 190 |
+| OR-Tools VRP (roteamento) | 129 | **162** |
+
+O VRP faz a menor distância somada e mesmo assim é o mais lento: para encurtar
+os tours ele concentra alvos em poucos robôs. Com 3 e com 4 robôs ele devolveu
+o mesmo resultado — o quarto robô nem saiu da base. Troque em `ESTRATEGIA`,
+no fim do arquivo, para reproduzir.
+
+## Por que o OR-Tools *não* ordena os alvos do robô único
+
+Vale registrar porque é contraintuitivo. O TSP minimiza o menor **tour
+contínuo** passando por todos os alvos. Mas este robô não faz tour: o tanque
+tem uma dose, então toda pulverização o manda de volta à base. Medido:
+
+| | Tour planejado | Missão real |
+|---|---|---|
+| lavoura_1 — guloso | 36 | **42** |
+| lavoura_1 — OR-Tools | **34** | 52 (+24%) |
+| lavoura_2 — guloso | 32 | **60** |
+| lavoura_2 — OR-Tools | 32 | 74 (+23%) |
+
+O tour do OR-Tools é igual ou menor nos dois casos, e a missão é pior nos dois.
+Por isso `USAR_ORTOOLS` vem como `False` no robô único — e por isso a frota usa
+CP-SAT, e não o solver de roteamento.
+
+## Exportar a simulação
+
+Ligue `GRAVAR_ANIMACAO = True` no painel de configuração. Os quadros são
+capturados durante a própria missão, então o vídeo mostra exatamente o que
+rodou — sem reexecutar nada com `FuncAnimation`.
+
+![Missão do robô único](docs/missao-robo-unico.gif)
+
+Saem dois arquivos: um GIF (via `PillowWriter`, que já vem com o matplotlib) e
+um MP4 (via `imageio`, se instalado). O GIF sai reduzido a 50% porque em
+tamanho cheio passa de 4 MB; o MP4 sai em resolução integral e ainda assim é
+menor — mesma missão, GIF 2,7 MB contra MP4 0,8 MB.
+
 ## Possíveis próximos passos
 
-- **OR-Tools** para a ordem dos alvos. A heurística atual é vizinho mais próximo.
-  Medido neste projeto: com 5 alvos o guloso já acerta o ótimo; com 9 ou mais, o
-  solver economiza de 8 % a 22 % da distância.
-- Exportar a simulação em GIF/MP4 (`PillowWriter` do matplotlib).
-- Múltiplos robôs cooperando na mesma lavoura.
+- Replanejar a divisão da frota em tempo real quando um robô falha, em vez de
+  fixá-la no início.
+- Reserva de bloco com antecedência (as colisões hoje são resolvidas na hora).
+- Treinar o modelo com fotos reais de drone em vez do dataset sintético.

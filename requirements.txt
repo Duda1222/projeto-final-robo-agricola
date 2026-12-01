@@ -8,5 +8,10 @@ pillow
 # Opcionais — o projeto roda sem elas, apenas sem os recursos extras:
 #   shap          -> explicação das decisões da IA no painel de telemetria
 #   scikit-image  -> detecção de obstáculos pequenos por superpixels (SLIC)
+#   ortools       -> divisão dos alvos entre os robôs da frota (CP-SAT)
+#   imageio       -> exportação da simulação em MP4 (o GIF sai sem ela)
 shap
 scikit-image
+ortools
+imageio
+imageio-ffmpeg
