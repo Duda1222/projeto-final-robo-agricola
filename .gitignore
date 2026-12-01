@@ -7,5 +7,7 @@ venv/
 .idea/
 .DS_Store
 saida/
-*.gif
-*.mp4
+
+# Animações geradas na raiz ficam de fora; as de docs/ são versionadas
+/*.gif
+/*.mp4
