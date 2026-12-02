@@ -244,11 +244,21 @@ class AnalisandoPlanta(EstadoMissao):
                 f"Fator decisivo (SHAP): {principal[0]} ({principal[1]:+.2f} p/ {direcao})."
             )
 
-        if predicao == 1:
+        if predicao == 1 and confianca >= LIMIAR_CONFIANCA_PRAGA:
             robo.diagnostico_ia = f"PRAGA ({confianca:.0f}% conf.) -> PULVERIZAR"
             robo.registrar_log(f"IA detectou PRAGA ({confianca:.0f}%). Liberando bomba.")
             robo.desenhar(pausa=1.0)
             robo.mudar_estado(Pulverizando())
+        elif predicao == 1:
+            # Praga provável, mas sem a confiança exigida: não desperdiça defensivo.
+            robo.diagnostico_ia = f"SUSPEITA ({confianca:.0f}% conf.) -> PRESERVAR"
+            robo.registrar_log(
+                f"Suspeita de PRAGA não confirmada ({confianca:.0f}% < "
+                f"{LIMIAR_CONFIANCA_PRAGA:.0f}%). Bomba não acionada."
+            )
+            robo.concluir_alvo(robo.alvo, "SUSPEITA", confianca, pulverizado=False)
+            robo.desenhar(pausa=1.0)
+            robo.mudar_estado(SelecionandoAlvo())
         else:
             robo.diagnostico_ia = f"SAUDÁVEL ({confianca:.0f}% conf.) -> PRESERVAR"
             robo.registrar_log(f"IA detectou CULTURA SAUDÁVEL ({confianca:.0f}%). Abortando bomba.")
@@ -388,6 +398,10 @@ CAPACIDADE_TANQUE_L = 20.0    # Capacidade do reservatório (1 L ~ 1 kg)
 # estruturalmente necessário, e não apenas decorativo.
 LITROS_POR_PULVERIZACAO = CAPACIDADE_TANQUE_L
 CUSTO_BOMBA = 15.0            # % de bateria para acionar os bicos
+# O robô só gasta defensivo quando a IA CONFIRMA a praga com alta probabilidade.
+# Abaixo deste limiar a praga fica como "suspeita": o robô preserva a planta,
+# registra a suspeita e não aciona a bomba (economiza 20 L e 15% de bateria).
+LIMIAR_CONFIANCA_PRAGA = 70.0
 MARGEM_SEGURANCA = 6.0        # Reserva de bateria exigida no planejamento
 
 

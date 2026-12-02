@@ -122,6 +122,20 @@ Vegetação densa e sadia fica perto de 0,30; solo exposto perto de 0,10; mancha
 avermelhadas ficam negativas. Daí saem as três features: intensidade de verde,
 área foliar e altura.
 
+## Só pulveriza com certeza
+
+O robô só gasta defensivo quando o Random Forest **confirma** a praga com pelo
+menos 70 % de probabilidade (`LIMIAR_CONFIANCA_PRAGA`). Isso cria três desfechos:
+
+| IA diz | Confiança | Ação |
+|---|---|---|
+| Praga | ≥ 70 % | Pulveriza (gasta 20 L e 15 % de bateria) |
+| Praga | 50–70 % | **Suspeita**: registra e preserva, sem acionar a bomba |
+| Saudável | — | Preserva |
+
+Para ver a suspeita na prática: `lavoura_2.png`, grade 8×8, 4 pontos de
+inspeção — dois alvos ficam em 57 % e 52 %.
+
 ## Explicabilidade (SHAP)
 
 O painel mostra, a cada diagnóstico, *por que* o modelo decidiu aquilo. Exemplo
@@ -147,12 +161,10 @@ empurra para pulverizar, negativo sempre para preservar.
 
 O jeito mais fácil: abra o notebook
 [`robo_agricola_colab.ipynb`](https://colab.research.google.com/github/Duda1222/projeto-final-robo-agricola/blob/main/robo_agricola_colab.ipynb)
-e use **Ambiente de execução → Executar tudo**. São duas células: a primeira
-baixa o projeto e instala as bibliotecas, a segunda abre a simulação dentro do
-próprio notebook. Não há servidor ali: a página chama as funções Python do
-notebook pelo kernel do Colab, então ajustes, troca de lavoura e envio de foto
-funcionam ao vivo. Para ver o painel do matplotlib com o relatório final, rode
-`python codigo_completo.py` localmente.
+e clique em **▶**. A única célula baixa o projeto e abre a interface interativa
+dentro do próprio notebook. Lá não há servidor: a página chama as funções Python
+do notebook pelo kernel do Colab, então ajustes, frota, editor e envio de foto
+funcionam ao vivo.
 
 Se preferir montar à mão, cole os blocos 1 a 4 em células e execute. O botão de
 upload da imagem aparece sozinho. As bibliotecas opcionais:

@@ -195,7 +195,8 @@ class RastreiaRobo:
 
     def decisao_atual(self):
         return {
-            "classe": "PRAGA" if self.diagnostico_ia.startswith("PRAGA") else "SAUDÁVEL",
+            "classe": next(c for c in ("PRAGA", "SUSPEITA", "SAUDÁVEL")
+                          if self.diagnostico_ia.startswith(c) or c == "SAUDÁVEL"),
             "confianca": round(float(self.confianca_atual)),
             "leitura": [float(v) for v in self.leitura_atual] if self.leitura_atual else None,
             "fatores": [{"nome": n, "valor": round(float(v), 3)} for n, v in self.contribuicoes_shap],
@@ -401,6 +402,7 @@ def simular(p, foto_embutida=False):
         "base": _par(base),
         "total_alvos": len(alvos),
         "tanque_max": float(cc.CAPACIDADE_TANQUE_L),
+        "limiar": float(cc.LIMIAR_CONFIANCA_PRAGA),
         "modo": "frota" if p["robos"] > 1 else "um",
         "divisao": divisao,
         "editada": bool(p["edicao"]),

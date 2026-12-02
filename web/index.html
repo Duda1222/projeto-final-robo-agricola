@@ -144,6 +144,8 @@
   .veredito strong { font-size: 26px; letter-spacing: .01em; }
   .veredito.praga strong { color: var(--praga); }
   .veredito.saudavel strong { color: var(--saudavel); }
+  .veredito.suspeita strong { color: #c77700; }
+  .selo.suspeita { background: #fff1cc; color: #7a4f00; }
   .veredito span { color: var(--muted); font-size: 14px; }
   .mini { margin: 12px 0 8px; font-size: 13.5px; color: var(--muted); }
   .fator { margin-bottom: 10px; }
@@ -332,7 +334,7 @@ const REDUZIR = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const S = {
   sel: { imagem: null, grid: 10, inspecao: 4, cenario: "AUTO", ortools: false, robos: 1, estrategia: "cpsat", edicao: null },
   imagens: [], quadros: [], linhas: 10, colunas: 10, base: [0, 0], tanqueMax: 20, total: 0,
-  modo: "um", divisao: [], foto: null, fotoImg: null, resumo: null, vista: "mapa", somaBusca: [],
+  modo: "um", divisao: [], limiar: 70, foto: null, fotoImg: null, resumo: null, vista: "mapa", somaBusca: [],
   idx: 0, playing: false, speed: 1, timer: null, anim: null, buscaAnim: null, raf: 0, token: 0,
   editando: null,
 };
@@ -410,8 +412,11 @@ function narrarUm(q) {
     case "AnalisandoPlanta":
       if (!d) return [f, "Chegou ao ponto. Analisando a planta…",
                       "A IA olha a cor, o tamanho da folha e a altura para decidir: é praga ou planta saudável?"];
+      if (d.classe === "SUSPEITA")
+        return [f, "A IA suspeita de praga, mas não tem certeza",
+                `Só ${d.confianca}% de certeza, abaixo dos ${S.limiar}% exigidos. O robô não arrisca: preserva a planta e não gasta defensivo.`];
       return d.classe === "PRAGA"
-        ? [f, "A IA concluiu: é praga", `Certeza de ${d.confianca}%. O robô vai pulverizar este ponto.`]
+        ? [f, "A IA concluiu: é praga", `Certeza de ${d.confianca}% (o mínimo é ${S.limiar}%). O robô vai pulverizar este ponto.`]
         : [f, "A IA concluiu: planta saudável", `Certeza de ${d.confianca}%. Sem defensivo aqui: o robô poupa produto e bateria.`];
     case "Pulverizando":
       return [f, "Pulverizando a praga",
@@ -451,6 +456,9 @@ function narrarFrota(q) {
   const j = q.robos.findIndex(r => r.decisao);
   if (j >= 0) {
     const d = q.robos[j].decisao;
+    if (d.classe === "SUSPEITA")
+      return [fase("AnalisandoPlanta"), `${nomeRobo(j)}: suspeita de praga, sem certeza`,
+              `Só ${d.confianca}% de certeza, abaixo dos ${S.limiar}% exigidos: preserva a planta.`];
     return [fase("AnalisandoPlanta"), `${nomeRobo(j)}: a IA concluiu que é ${d.classe === "PRAGA" ? "praga" : "planta saudável"}`,
             `Certeza de ${d.confianca}%. ${d.classe === "PRAGA" ? "Vai pulverizar." : "Segue sem gastar defensivo."}`];
   }
@@ -641,7 +649,7 @@ function atualizarLateral(q) {
   const i = q.robos.findIndex(r => r.decisao);
   $("#ia-titulo").textContent = frota && i >= 0 ? `O que a IA decidiu · ${nomeRobo(i)}` : "O que a IA decidiu";
   $("#ia").innerHTML = i < 0
-    ? `<p class="ia-vazio">A IA entra em ação quando um robô chega a um ponto suspeito. Ela lê a cor, o tamanho da folha e a altura da planta.</p>`
+    ? `<p class="ia-vazio">A IA entra em ação quando um robô chega a um ponto suspeito. Ela lê a cor, o tamanho da folha e a altura da planta, e o robô só pulveriza se ela tiver pelo menos ${S.limiar}% de certeza.</p>`
     : htmlDecisao(q.robos[i].decisao);
 
   // A* × Dijkstra, somando todas as rotas planejadas até este momento
@@ -662,7 +670,8 @@ function atualizarLateral(q) {
 }
 
 function htmlDecisao(d) {
-  const praga = d.classe === "PRAGA";
+  const tipo = { PRAGA: ["praga", "Praga", ""], SUSPEITA: ["suspeita", "Suspeita", ` · precisa de ${S.limiar}% para pulverizar`],
+                 "SAUDÁVEL": ["saudavel", "Saudável", ""] }[d.classe] || ["saudavel", d.classe, ""];
   const escala = Math.max(0.2, ...d.fatores.map(f => Math.abs(f.valor)));
   const l = d.leitura || [];
   const valores = { intensidade_verde: `${Math.round(l[0])} de 255`, area_foliar_cm2: `${Math.round(l[1])} cm²`, altura_cm: `${Math.round(l[2])} cm` };
@@ -672,7 +681,7 @@ function htmlDecisao(d) {
     return `<div class="fator"><div class="nome"><span>${esc(NOMES_FATOR[f.nome] || f.nome)}</span><em>${esc(l.length ? valores[f.nome] || "" : "")}</em></div>
             <div class="fbarra"><i style="${estilo}"></i></div></div>`;
   }).join("");
-  return `<div class="veredito ${praga ? "praga" : "saudavel"}"><strong>${praga ? "Praga" : "Saudável"}</strong><span>certeza de ${d.confianca}%</span></div>
+  return `<div class="veredito ${tipo[0]}"><strong>${tipo[1]}</strong><span>certeza de ${d.confianca}%${tipo[2]}</span></div>
     ${fatores ? `<p class="mini">O que pesou na decisão:</p>${fatores}<div class="fleg"><span>← aponta saudável</span><span>aponta praga →</span></div>` : ""}`;
 }
 
@@ -682,8 +691,9 @@ function atualizarResultado() {
   box.hidden = !fim;
   $("#ia-card").hidden = !!fim;
   if (!fim) return;
-  const selo = (a) => a === "PULVERIZADO" ? `<span class="selo pulverizado">Pulverizado</span>`
-    : a === "PRESERVADO" ? `<span class="selo preservado">Preservado</span>` : `<span class="selo outro">${esc(a)}</span>`;
+  const selo = (x) => x.acao === "PULVERIZADO" ? `<span class="selo pulverizado">Pulverizado</span>`
+    : x.classe === "SUSPEITA" ? `<span class="selo suspeita">Suspeita · preservado</span>`
+    : x.acao === "PRESERVADO" ? `<span class="selo preservado">Preservado</span>` : `<span class="selo outro">${esc(x.acao)}</span>`;
   const frota = S.modo === "frota";
   const ponto = (a) => `linha ${a.pos[0] + 1}, coluna ${a.pos[1] + 1}`;
   const detalhe = frota
@@ -692,7 +702,7 @@ function atualizarResultado() {
           <td>${x.alvos_atendidos} / ${x.alvos_total}</td><td>${x.distancia} blocos</td><td>${x.recargas}</td></tr>`).join("")}</tbody></table>
        <p class="mini">Divisão por ${esc(r.metodo)}. Distância somada: ${r.distancia} blocos.</p>`
     : `<table><thead><tr><th>Ponto</th><th>Ação</th><th>Certeza</th></tr></thead><tbody>
-        ${r.alvos.map(a => `<tr><td>${ponto(a)}</td><td>${selo(a.acao)}</td><td>${a.confianca != null ? a.confianca + "%" : "—"}</td></tr>`).join("")
+        ${r.alvos.map(a => `<tr><td>${ponto(a)}</td><td>${selo(a)}</td><td>${a.confianca != null ? a.confianca + "%" : "—"}</td></tr>`).join("")
           || '<tr><td colspan="3">Nenhum ponto processado.</td></tr>'}</tbody></table>
        <p class="mini">Percorreu ${r.distancia} blocos e gastou ${r.energia}% de bateria no total.</p>`;
   box.innerHTML = `<h2>Resultado da missão</h2>
@@ -863,6 +873,7 @@ function carregar(d) {
   cancelarTimer(); S.anim = null; S.buscaAnim = null;
   S.linhas = d.linhas; S.colunas = d.colunas; S.base = d.base; S.tanqueMax = d.tanque_max;
   S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo; S.modo = d.modo; S.divisao = d.divisao;
+  S.limiar = Math.round(d.limiar);
   if (!d.editada) S.sel.edicao = null;
   let grid = null, a = 0, dj = 0;
   S.somaBusca = [];
