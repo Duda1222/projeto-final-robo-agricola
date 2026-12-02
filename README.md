@@ -199,7 +199,23 @@ original. Dá para pausar, andar passo a passo, arrastar a linha do tempo e muda
 a velocidade. Escolha a lavoura no topo (ou envie uma foto sua, inclusive
 arrastando o arquivo); em **Ajustes** ficam a resolução do mapa, os pontos extras
 de inspeção, o cenário da IA e o OR-Tools, e qualquer mudança recalcula na hora.
-O botão "Foto aérea" mostra a imagem original que o robô transformou no mapa.
+O botão "Foto aérea" mostra o robô andando sobre a imagem original.
+
+Três recursos mostram os algoritmos funcionando:
+
+- **Frota (Robôs: 1 a 4)** — roda a `FrotaAgricola` do `frota_multi_robo.py`: os
+  pontos são divididos pelo CP-SAT (ou guloso/VRP, em Ajustes), cada robô aparece
+  com sua cor e o resultado mostra os ciclos até o último robô voltar.
+- **A\* pensando** — no começo de cada trajeto o mapa anima as células que o A\*
+  examinou, na ordem em que as visitou, e acende a rota escolhida. Um cartão soma
+  quantas células o A\* examinou e quantas o Dijkstra (mesma busca, sem heurística)
+  examinaria. A busca animada é uma cópia instrumentada do `calcular_rota_astar_grid`
+  com os mesmos custos e desempate; ela devolve a mesma rota do original (conferido
+  em 1.050 rotas sorteadas).
+- **Editar lavoura** — pinte pedras, focos de praga, lavoura ou caminho e mude a
+  base com o mouse; a missão recalcula na hora. As manchas pintadas são agrupadas
+  pelo mesmo BFS do projeto (`_agrupar_clusters`), e os pontos que já existiam
+  mantêm a leitura de sensores tirada da foto.
 
 Atalhos: `Espaço` reproduz/pausa, `←` `→` andam um passo (com `Shift`, dez) e
 `Home` `End` vão ao início e ao fim. O servidor escuta só em `127.0.0.1` e usa

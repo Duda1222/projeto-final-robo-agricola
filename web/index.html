@@ -10,13 +10,13 @@
     color-scheme: light dark;
     --bg: #f4f2ec; --card: #ffffff; --ink: #1c2620; --muted: #66746b; --line: #e3dfd3; --track: #e7e3d8;
     --acc: #2e7d32; --acc-ink: #fff; --acc-soft: #e5f1e6; --err: #b3261e; --err-soft: #fbe9e7;
-    --praga: #d84315; --saudavel: #2e7d32;
+    --praga: #d84315; --saudavel: #2e7d32; --astar: #3949ab; --dijkstra: #9e9e9e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #111517; --card: #1a2023; --ink: #e8eee9; --muted: #98a79e; --line: #2c3639; --track: #2a3336;
       --acc: #66bb6a; --acc-ink: #0b1f0d; --acc-soft: #1d3220; --err: #ff8a80; --err-soft: #3b1f1d;
-      --praga: #ff8a65; --saudavel: #81c784;
+      --praga: #ff8a65; --saudavel: #81c784; --astar: #8c9eff; --dijkstra: #757575;
     }
   }
   * { box-sizing: border-box; }
@@ -27,7 +27,7 @@
   [hidden] { display: none !important; }
 
   /* ---------- topo ---------- */
-  .topo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 9px 28px; background: var(--card);
+  .topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 9px 28px; background: var(--card);
           border-bottom: 1px solid var(--line); }
   .marca { font-weight: 700; font-size: 18px; margin-right: auto; }
   .acoes { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -36,6 +36,12 @@
                               cursor: pointer; }
   select:hover, .btn:hover:not(:disabled), summary.btn:hover { border-color: var(--acc); }
   .btn:disabled { opacity: .45; cursor: default; }
+  .btn.ativo { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); font-weight: 700; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .seg button { border: 0; background: none; padding: 7px 12px; cursor: pointer; font-size: 14px; color: var(--muted);
+                border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--acc-soft); color: var(--acc); font-weight: 700; }
   details.ajustes { position: relative; }
   details.ajustes summary { list-style: none; }
   details.ajustes summary::-webkit-details-marker { display: none; }
@@ -73,20 +79,22 @@
   .card h2 { margin: 0 0 12px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 
   /* ---------- mapa ---------- */
-  .vistas { display: flex; width: max-content; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 0 auto 12px; }
-  .vistas button { border: 0; background: none; padding: 6px 14px; cursor: pointer; font-size: 14px; color: var(--muted); }
-  .vistas button[aria-pressed="true"] { background: var(--acc-soft); color: var(--acc); font-weight: 700; }
-  /* O mapa nunca passa da altura da janela: título, mapa e controles cabem juntos na tela. */
+  .mapa-topo { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; min-height: 36px; }
+  .chip-edicao { font-size: 13.5px; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+  .chip-edicao button { border: 0; background: none; color: var(--acc); font-weight: 700; cursor: pointer; padding: 0; }
+  .editor { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  .editor .seg button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; font-size: 13.5px; }
+  .editor .btn { padding: 6px 11px; font-size: 14px; }
+  .editor .seg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .btn.primario { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); font-weight: 700; }
   .mapa-caixa { position: relative; width: min(100%, max(300px, calc(100vh - 370px))); margin: 0 auto;
                 border-radius: 10px; overflow: hidden; background: #ebd9b8; }
   /* No Colab a saída da célula cresce com o conteúdo: 100vh viraria um laço, então o tamanho é fixo. */
   .colab .mapa-caixa { width: min(100%, 540px); }
-  .mapa-caixa canvas { display: block; width: 100%; }
+  .mapa-caixa canvas { display: block; width: 100%; touch-action: none; }
+  .mapa-caixa.editando canvas { cursor: crosshair; }
   .carregando { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,28,22,.55); color: #fff;
                 font-weight: 600; text-align: center; }
-  .legenda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; color: var(--ink); }
-  .legenda span { display: inline-flex; align-items: center; gap: 8px; }
-  .legenda i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
 
   /* ---------- player ---------- */
   .player { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
@@ -100,6 +108,7 @@
   .player input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px;
       border-radius: 50%; background: var(--card); border: 3px solid var(--acc); }
   .player input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 3px solid var(--acc); }
+  .player.desligado { opacity: .4; pointer-events: none; }
   .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 5.5em; text-align: right; }
 
   /* ---------- lateral ---------- */
@@ -109,6 +118,11 @@
   .med-topo strong { font-size: 20px; font-variant-numeric: tabular-nums; }
   .trilho { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
   .trilho i { display: block; height: 100%; border-radius: 5px; transition: width .25s, background-color .25s; }
+  .robo-linha { display: grid; grid-template-columns: 16px 64px 1fr 92px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 9px; }
+  .robo-linha .cor { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1b1b1b; }
+  .robo-linha small { display: block; color: var(--muted); font-size: 12px; line-height: 1.1; }
+  .robo-linha .trilho { height: 8px; }
+  .robo-linha .num { min-width: 0; font-size: 13px; }
 
   .progresso-topo { display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px;
                     padding-top: 14px; border-top: 1px solid var(--line); }
@@ -118,6 +132,12 @@
   .pontos i.feito { background: var(--acc); }
   .contagens { display: flex; gap: 18px; color: var(--muted); font-size: 14px; }
   .contagens b { color: var(--ink); font-size: 16px; }
+
+  .algo .linha { display: grid; grid-template-columns: 86px 1fr 52px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; }
+  .algo .linha .num { min-width: 0; }
+  .algo .trilho i.astar { background: var(--astar); }
+  .algo .trilho i.dijkstra { background: var(--dijkstra); }
+  .algo p { margin: 6px 0 0; font-size: 13.5px; color: var(--muted); }
 
   .ia-vazio { margin: 0; color: var(--muted); font-size: 15px; }
   .veredito { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
@@ -148,8 +168,10 @@
   .selo.pulverizado { background: #ffe3dd; color: #9a2a12; }
   .selo.preservado { background: #dcefdc; color: #1f5e24; }
   .selo.outro { background: var(--track); color: var(--muted); }
+  .legenda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; }
+  .legenda span { display: inline-flex; align-items: center; gap: 8px; }
+  .legenda i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
   ol.registro { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; color: var(--muted); }
-  details.tecnico { padding: 0 2px; }
   details.tecnico summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 </style>
 </head>
@@ -159,6 +181,12 @@
   <div class="marca">🚜 Robô Agrícola</div>
   <div class="acoes">
     <label>Lavoura <select id="lavoura" aria-label="Lavoura"></select></label>
+    <label>Robôs
+      <span class="seg" id="robos" role="group" aria-label="Quantidade de robôs">
+        <button type="button" data-n="1" aria-pressed="true">1</button><button type="button" data-n="2" aria-pressed="false">2</button><button type="button" data-n="3" aria-pressed="false">3</button><button type="button" data-n="4" aria-pressed="false">4</button>
+      </span>
+    </label>
+    <button class="btn" id="b-editar" type="button" title="Pinte pedras, focos de praga e mude a base">Editar lavoura</button>
     <button class="btn" id="enviar" type="button">Enviar foto</button>
     <input type="file" id="arquivo" accept="image/png,image/jpeg" hidden>
     <details class="ajustes" id="ajustes">
@@ -182,8 +210,17 @@
             <option value="SAUDAVEL">Forçar: tudo é saudável</option>
           </select>
         </div>
+        <div class="ajuste" id="ajuste-estrategia">
+          <label for="estrategia">Divisão dos pontos entre os robôs</label>
+          <select id="estrategia">
+            <option value="cpsat">OR-Tools CP-SAT (equilibra a carga)</option>
+            <option value="guloso">Guloso equilibrado</option>
+            <option value="vrp">OR-Tools VRP (menor distância somada)</option>
+          </select>
+          <p>Vale com 2 robôs ou mais. A missão só acaba quando o último robô volta.</p>
+        </div>
         <div class="ajuste check">
-          <label><input type="checkbox" id="ortools"><span>Ordenar com OR-Tools<p>Gera um trajeto planejado menor, mas a missão real costuma ficar pior (veja o README).</p></span></label>
+          <label><input type="checkbox" id="ortools"><span>Ordenar com OR-Tools (1 robô)<p>Gera um trajeto planejado menor, mas a missão real costuma ficar pior (veja o README).</p></span></label>
         </div>
       </div>
     </details>
@@ -201,16 +238,24 @@
 
   <div class="colunas">
     <section class="card" aria-label="Mapa da lavoura">
-      <div class="vistas" id="vistas" role="group" aria-label="O que mostrar" hidden>
-        <button type="button" data-vista="mapa" aria-pressed="true">Mapa do robô</button>
-        <button type="button" data-vista="foto" aria-pressed="false">Foto aérea</button>
+      <div class="mapa-topo" id="mapa-topo">
+        <div class="seg" id="vistas" role="group" aria-label="O que mostrar" hidden>
+          <button type="button" data-vista="mapa" aria-pressed="true">Mapa do robô</button>
+          <button type="button" data-vista="foto" aria-pressed="false">Foto aérea</button>
+        </div>
+        <span class="chip-edicao" id="chip-edicao" hidden>Lavoura editada · <button type="button" id="b-desfazer">desfazer edições</button></span>
+        <div class="editor" id="editor" hidden>
+          <div class="seg" id="ferramentas" role="group" aria-label="O que pintar"></div>
+          <button class="btn primario" id="b-rodar-edicao" type="button">Rodar missão</button>
+          <button class="btn" id="b-cancelar-edicao" type="button" aria-label="Cancelar edição" title="Cancelar edição">✕</button>
+        </div>
       </div>
       <div class="mapa-caixa" id="caixa">
         <canvas id="mapa" role="img" aria-label="Mapa da lavoura com o robô"></canvas>
         <div class="carregando" id="carregando" hidden>Calculando a missão…</div>
       </div>
 
-      <div class="player">
+      <div class="player" id="player">
         <button class="btn passo" id="b-ant" type="button" aria-label="Passo anterior" title="Passo anterior (←)">‹</button>
         <button class="btn play" id="b-play" type="button" title="Espaço">Reproduzir</button>
         <button class="btn passo" id="b-prox" type="button" aria-label="Próximo passo" title="Próximo passo (→)">›</button>
@@ -224,21 +269,27 @@
     </section>
 
     <aside class="lateral">
-      <section class="card" aria-label="Situação do robô">
-        <h2>Situação do robô</h2>
-        <div class="medidor"><div class="med-topo"><span>Bateria</span><strong id="bat-v">—</strong></div><div class="trilho"><i id="bat-b" style="width:0"></i></div></div>
-        <div class="medidor"><div class="med-topo"><span>Tanque de defensivo</span><strong id="tan-v">—</strong></div><div class="trilho"><i id="tan-b" style="width:0;background:#1e88e5"></i></div></div>
+      <section class="card" aria-label="Situação">
+        <h2 id="situacao-titulo">Situação do robô</h2>
+        <div id="situacao"></div>
         <div class="progresso-topo"><span>Pontos verificados</span><strong id="prog-v">—</strong></div>
         <div class="pontos" id="pontos"></div>
         <div class="contagens"><span id="n-pulv"></span><span id="n-rec"></span></div>
       </section>
 
       <section class="card" id="ia-card" aria-label="Decisão da inteligência artificial">
-        <h2>O que a IA decidiu</h2>
+        <h2 id="ia-titulo">O que a IA decidiu</h2>
         <div id="ia"></div>
       </section>
 
       <section class="card resultado" id="resultado" aria-label="Resultado da missão" hidden></section>
+
+      <section class="card algo" aria-label="A* comparado ao Dijkstra">
+        <h2>Quanto o A* economiza de busca</h2>
+        <div class="linha"><span>A*</span><div class="trilho"><i class="astar" id="algo-a" style="width:0"></i></div><span class="num" id="algo-a-v">0</span></div>
+        <div class="linha"><span>Dijkstra</span><div class="trilho"><i class="dijkstra" id="algo-d" style="width:0"></i></div><span class="num" id="algo-d-v">0</span></div>
+        <p id="algo-p">Células examinadas para planejar as rotas até agora. O A* usa a distância até o destino para não procurar à toa.</p>
+      </section>
 
       <section class="card" aria-label="Legenda do mapa">
         <h2>Como ler o mapa</h2>
@@ -258,6 +309,7 @@
 const $ = (s) => document.querySelector(s);
 const MANUAL = "manual";
 const COR = { 0: "#ebd9b8", 1: "#40454d", 2: "#47a652", 3: "#e64d26", 4: "#26b3bf", 5: "#8ccc66" };
+const COR_ROBO = ["#ffd600", "#ff7043", "#26c6da", "#ec407a"];
 const FASES = {
   SelecionandoAlvo: { nome: "Planejando",        cor: "#78909c" },
   IndoParaAlvo:     { nome: "A caminho",         cor: "#1e88e5" },
@@ -268,29 +320,34 @@ const FASES = {
   Concluido:        { nome: "Concluído",         cor: "#43a047" },
   FalhaCritica:     { nome: "Falha",             cor: "#7b1f1f" },
 };
-const NOMES_FATOR = {
-  intensidade_verde: "Cor da folha",
-  area_foliar_cm2: "Tamanho da folha",
-  altura_cm: "Altura da planta",
-};
+const FASE_ASTAR = { nome: "Calculando rota", cor: "#3949ab" };
+const NOMES_FATOR = { intensidade_verde: "Cor da folha", area_foliar_cm2: "Tamanho da folha", altura_cm: "Altura da planta" };
+const FERRAMENTAS = [
+  { v: "1", nome: "Pedra", cor: COR[1] }, { v: "3", nome: "Praga", cor: COR[3] },
+  { v: "2", nome: "Lavoura", cor: COR[2] }, { v: "0", nome: "Caminho", cor: COR[0] },
+  { v: "B", nome: "Base", cor: "#0d47a1" },
+];
 const REDUZIR = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const S = {
-  sel: { imagem: null, grid: 10, inspecao: 4, cenario: "AUTO", ortools: false },
+  sel: { imagem: null, grid: 10, inspecao: 4, cenario: "AUTO", ortools: false, robos: 1, estrategia: "cpsat", edicao: null },
   imagens: [], quadros: [], linhas: 10, colunas: 10, base: [0, 0], tanqueMax: 20, total: 0,
-  foto: null, resumo: null, vista: "mapa",
-  idx: 0, playing: false, speed: 1, timer: null, anim: null, raf: 0, token: 0,
+  modo: "um", divisao: [], foto: null, fotoImg: null, resumo: null, vista: "mapa", somaBusca: [],
+  idx: 0, playing: false, speed: 1, timer: null, anim: null, buscaAnim: null, raf: 0, token: 0,
+  editando: null,
 };
 
 /* ------------------------------------------------------------- util ----- */
 const esc = (t) => { const d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; };
 const igual = (a, b) => a[0] === b[0] && a[1] === b[1];
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const fase = (e) => FASES[e] || { nome: e, cor: "#999" };
+const nomeRobo = (i) => `Robô ${i + 1}`;
+const corRobo = (i) => S.modo === "frota" ? COR_ROBO[i % COR_ROBO.length] : COR_ROBO[0];
+const plural = (n, um, varios) => `<b>${n}</b> ${n === 1 ? um : varios}`;
 
-function aviso(msg) {
-  const el = $("#aviso");
-  el.hidden = !msg; el.textContent = msg || "";
-}
+function aviso(msg) { const el = $("#aviso"); el.hidden = !msg; el.textContent = msg || ""; }
+
 async function api(url, opcoes) {
   if (window.MODO_COLAB) return apiColab(url, opcoes);
   let r;
@@ -333,52 +390,90 @@ function emBase64(arquivo) {
 if (window.MODO_COLAB) document.documentElement.classList.add("colab");
 
 /* ----------------------------------------------------- narração --------- */
-function narrar(q) {
-  const d = q.decisao;
-  switch (q.estado) {
+function narrarBusca(b) {
+  const extra = b.dijkstra > b.explorados.length
+    ? ` Sem a heurística, o Dijkstra examinaria ${b.dijkstra}.` : "";
+  return `O A* examinou ${b.explorados.length} células para achar o caminho mais curto (${b.rota.length} passos).${extra}`;
+}
+
+function narrarUm(q) {
+  const r = q.robos[0], d = r.decisao;
+  if (r.busca) return [FASE_ASTAR, r.busca.volta ? "Calculando o caminho de volta com A*" : "Calculando a rota com A*", narrarBusca(r.busca)];
+  const f = fase(r.estado);
+  switch (r.estado) {
     case "SelecionandoAlvo":
-      return ["Escolhendo o próximo ponto a visitar",
+      return [f, "Escolhendo o próximo ponto a visitar",
               "O robô vê qual ponto suspeito está mais perto e confere se a bateria dá para ir e voltar."];
     case "IndoParaAlvo":
-      return ["Indo até o ponto suspeito",
+      return [f, "Indo até o ponto suspeito",
               "Segue o caminho mais curto (algoritmo A*), desviando dos obstáculos e evitando pisar na lavoura."];
     case "AnalisandoPlanta":
-      if (!d) return ["Chegou ao ponto. Analisando a planta…",
+      if (!d) return [f, "Chegou ao ponto. Analisando a planta…",
                       "A IA olha a cor, o tamanho da folha e a altura para decidir: é praga ou planta saudável?"];
       return d.classe === "PRAGA"
-        ? ["A IA concluiu: é praga", `Certeza de ${d.confianca}%. O robô vai pulverizar este ponto.`]
-        : ["A IA concluiu: planta saudável", `Certeza de ${d.confianca}%. Sem defensivo aqui: o robô poupa produto e bateria.`];
+        ? [f, "A IA concluiu: é praga", `Certeza de ${d.confianca}%. O robô vai pulverizar este ponto.`]
+        : [f, "A IA concluiu: planta saudável", `Certeza de ${d.confianca}%. Sem defensivo aqui: o robô poupa produto e bateria.`];
     case "Pulverizando":
-      return ["Pulverizando a praga",
+      return [f, "Pulverizando a praga",
               "A bomba gasta bateria e esvazia o tanque. Sem carga, o robô fica mais leve e gasta menos para andar."];
     case "RetornandoBase":
-      return q.motivo === "RECARGA"
-        ? ["Voltando à base para recarregar", "A bateria ou o defensivo não bastam para o próximo ponto."]
-        : ["Voltando à base", "Não há mais pontos a visitar."];
+      return r.motivo === "RECARGA"
+        ? [f, "Voltando à base para recarregar", "A bateria ou o defensivo não bastam para o próximo ponto."]
+        : [f, "Voltando à base", "Não há mais pontos a visitar."];
     case "Recarregando":
-      return ["Recarregando na base", "Repõe a bateria e enche o tanque de defensivo."];
+      return [f, "Recarregando na base", "Repõe a bateria e enche o tanque de defensivo."];
     case "Concluido":
-      return ["Missão concluída",
+      return [f, "Missão concluída",
               S.total ? `${S.resumo.alvos_atendidos} de ${S.total} pontos atendidos.` : "Nenhum ponto suspeito nesta imagem."];
     case "FalhaCritica":
-      return ["Missão interrompida", q.log];
+      return [f, "Missão interrompida", q.log];
     default:
-      return [q.estado, ""];
+      return [f, r.estado, ""];
   }
+}
+
+function narrarFrota(q) {
+  const n = q.robos.length, frota = { nome: `Frota · ${n} robôs`, cor: "#5d4037" };
+  if (S.idx === 0) {
+    return [frota, `${n} robôs prontos na base`,
+            `Os ${S.total} pontos foram divididos entre eles por ${S.resumo.metodo}, para todos terminarem mais ou menos juntos.`];
+  }
+  const fim = S.idx === S.quadros.length - 1;
+  if (fim) {
+    return [fase(S.resumo.estado_final), "Missão da frota concluída",
+            `${S.resumo.alvos_atendidos} de ${S.total} pontos atendidos em ${S.resumo.ciclos} ciclos. O tempo da missão é o do robô mais lento.`];
+  }
+  const i = q.robos.findIndex(r => r.busca);
+  if (i >= 0) return [FASE_ASTAR, `${nomeRobo(i)} calculando a rota com A*`, narrarBusca(q.robos[i].busca)];
+  const k = q.robos.findIndex(r => r.estado === "Pulverizando");
+  if (k >= 0) return [fase("Pulverizando"), `${nomeRobo(k)} pulverizando uma praga`,
+                      "Cada robô tem tanque e bateria próprios; depois de pulverizar, ele volta à base para reabastecer."];
+  const j = q.robos.findIndex(r => r.decisao);
+  if (j >= 0) {
+    const d = q.robos[j].decisao;
+    return [fase("AnalisandoPlanta"), `${nomeRobo(j)}: a IA concluiu que é ${d.classe === "PRAGA" ? "praga" : "planta saudável"}`,
+            `Certeza de ${d.confianca}%. ${d.classe === "PRAGA" ? "Vai pulverizar." : "Segue sem gastar defensivo."}`];
+  }
+  const ativos = q.robos.map((r, i) => `${nomeRobo(i)}: ${fase(r.estado).nome.toLowerCase()}`).join(" · ");
+  return [frota, `${n} robôs trabalhando ao mesmo tempo`, ativos];
 }
 
 /* ------------------------------------------------------- mapa ----------- */
 const cv = $("#mapa");
 
-function posAtual(q) {                       // posição do robô, interpolada durante a animação
-  if (!S.anim) return q.pos;
+function posRobo(q, i) {                      // posição do robô i, interpolada durante a animação
+  const fim = q.robos[i].pos;
+  if (!S.anim || !S.anim.de[i]) return fim;
   const k = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur);
-  const e = k * k * (3 - 2 * k);
-  return [S.anim.de[0] + (S.anim.para[0] - S.anim.de[0]) * e, S.anim.de[1] + (S.anim.para[1] - S.anim.de[1]) * e];
+  const e = k * k * (3 - 2 * k), de = S.anim.de[i];
+  return [de[0] + (fim[0] - de[0]) * e, de[1] + (fim[1] - de[1]) * e];
+}
+function progressoBusca() {
+  if (!S.buscaAnim) return 1;
+  return Math.min(1, (performance.now() - S.buscaAnim.t0) / S.buscaAnim.dur);
 }
 
 function desenharMapa() {
-  const q = S.quadros[S.idx]; if (!q) return;
   const R = S.linhas, C = S.colunas;
   const caixa = $("#caixa");
   const W = Math.floor(caixa.clientWidth), H = Math.round(W * R / C);
@@ -389,42 +484,70 @@ function desenharMapa() {
   }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const c = W / C, cx = (col) => (col + 0.5) * c, cy = (lin) => (lin + 0.5) * c;
-  const grid = q.gridAtual;
+  const ed = S.editando;
+  const q = S.quadros[S.idx];
+  if (!ed && !q) return;
+  const grid = ed ? ed.grid.join("") : q.gridAtual;
+  const base = ed ? ed.base : S.base;
 
-  // terreno: células coloridas, ou a foto aérea como fundo (a foto é esticada para o quadrado
-  // do mapa, do mesmo jeito que o robô a divide em células, então as duas vistas se alinham)
-  const foto = S.vista === "foto" && S.fotoImg && S.fotoImg.complete && S.fotoImg.naturalWidth > 0;
+  // terreno: células coloridas, ou a foto aérea como fundo (esticada para o quadrado do mapa,
+  // do mesmo jeito que o robô a divide em células, então as duas vistas se alinham)
+  const foto = !ed && S.vista === "foto" && S.fotoImg && S.fotoImg.complete && S.fotoImg.naturalWidth > 0;
   if (foto) g.drawImage(S.fotoImg, 0, 0, W, H);
   else for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
     g.fillStyle = COR[grid[r * C + k]] || "#fff";
     g.fillRect(k * c, r * c, c + 0.6, c + 0.6);
   }
-  g.strokeStyle = foto ? "rgba(255,255,255,.5)" : "rgba(255,255,255,.30)"; g.lineWidth = 1; g.beginPath();
+  g.strokeStyle = foto ? "rgba(255,255,255,.5)" : ed ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.30)";
+  g.lineWidth = 1; g.beginPath();
   for (let i = 1; i < C; i++) { g.moveTo(i * c, 0); g.lineTo(i * c, H); }
   for (let i = 1; i < R; i++) { g.moveTo(0, i * c); g.lineTo(W, i * c); }
   g.stroke();
 
-  const robo = posAtual(q);
+  if (!ed) {
+    // busca do A*: as células examinadas aparecem na ordem em que o algoritmo as visitou
+    const prog = progressoBusca();
+    q.robos.forEach((rb, i) => {
+      const b = rb.busca; if (!b) return;
+      const n = Math.ceil(b.explorados.length * prog);
+      const cor = S.modo === "frota" ? corRobo(i) : "#5c6bc0";
+      for (let e = 0; e < n; e++) {
+        const [r, k] = b.explorados[e];
+        g.globalAlpha = 0.28 + 0.27 * (e / Math.max(1, b.explorados.length));
+        g.fillStyle = cor; g.fillRect(k * c + 1, r * c + 1, c - 2, c - 2);
+      }
+      g.globalAlpha = 1;
+      if (prog >= 1) {                           // a rota escolhida "acende" quando a busca termina
+        const pts = [b.origem, ...b.rota];
+        g.lineCap = "round"; g.lineJoin = "round"; g.setLineDash([c * 0.18, c * 0.14]);
+        g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = Math.max(4, c * 0.14); tracar(g, pts, cx, cy);
+        g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, c * 0.07); tracar(g, pts, cx, cy);
+        g.setLineDash([]);
+      }
+    });
 
-  // trajeto da viagem atual (desde a última vez que saiu da base)
-  let j = S.idx; while (j > 0 && !igual(S.quadros[j].pos, S.base)) j--;
-  g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(3, c * 0.11);
-  for (let i = j + 1; i <= S.idx; i++) {
-    const a = S.quadros[i - 1].pos, b = i === S.idx ? robo : S.quadros[i].pos;
-    if (igual(a, S.quadros[i].pos) && i !== S.idx) continue;
-    if (igual(a, b)) continue;
-    const volta = S.quadros[i].estado === "RetornandoBase";
-    g.strokeStyle = volta ? "rgba(142,36,170,.85)" : "rgba(30,136,229,.85)";
-    g.setLineDash(volta ? [c * 0.2, c * 0.16] : []);
-    g.beginPath(); g.moveTo(cx(a[1]), cy(a[0])); g.lineTo(cx(b[1]), cy(b[0])); g.stroke();
+    // trajeto de cada robô na viagem atual (desde a última vez que saiu da base)
+    g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(3, c * 0.11);
+    q.robos.forEach((_, i) => {
+      let j = S.idx; while (j > 0 && !igual(S.quadros[j].robos[i].pos, S.base)) j--;
+      const atual = posRobo(q, i);
+      for (let t = j + 1; t <= S.idx; t++) {
+        const a = S.quadros[t - 1].robos[i].pos, b = t === S.idx ? atual : S.quadros[t].robos[i].pos;
+        if (igual(a, b)) continue;
+        const volta = S.quadros[t].robos[i].estado === "RetornandoBase";
+        g.strokeStyle = S.modo === "frota" ? corRobo(i) : volta ? "rgba(142,36,170,.85)" : "rgba(30,136,229,.85)";
+        g.setLineDash(volta ? [c * 0.2, c * 0.16] : []);
+        g.beginPath(); g.moveTo(cx(a[1]), cy(a[0])); g.lineTo(cx(b[1]), cy(b[0])); g.stroke();
+      }
+    });
+    g.setLineDash([]);
   }
-  g.setLineDash([]);
 
   // marcas por cima do trajeto: ponto suspeito (anel) e pontos já resolvidos (✓)
   g.textAlign = "center"; g.textBaseline = "middle";
   for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
     const v = grid[r * C + k];
-    if (foto && v >= "3") {                  // sobre a foto, pinta a célula para o estado dela ficar claro
+    if (foto && v >= "3") {
       g.fillStyle = { 3: "rgba(230,77,38,.50)", 4: "rgba(38,179,191,.70)", 5: "rgba(140,204,102,.70)" }[v];
       g.fillRect(k * c, r * c, c, c);
     }
@@ -437,119 +560,157 @@ function desenharMapa() {
     }
   }
 
-  // ponto que o robô está visitando agora
-  if (q.alvo) {
-    g.strokeStyle = "#ffd600"; g.lineWidth = Math.max(3, c * 0.09);
-    g.strokeRect(q.alvo[1] * c + 2, q.alvo[0] * c + 2, c - 4, c - 4);
-  }
+  // ponto que cada robô está visitando agora
+  if (!ed) q.robos.forEach((rb, i) => {
+    if (!rb.alvo) return;
+    g.strokeStyle = S.modo === "frota" ? corRobo(i) : "#ffd600"; g.lineWidth = Math.max(3, c * 0.09);
+    g.strokeRect(rb.alvo[1] * c + 2, rb.alvo[0] * c + 2, c - 4, c - 4);
+  });
 
   // base
-  const bx = S.base[1] * c, by = S.base[0] * c, m = c * 0.1;
+  const bx = base[1] * c, by = base[0] * c, m = c * 0.1;
   g.fillStyle = "#0d47a1"; g.beginPath();
   (g.roundRect || g.rect).call(g, bx + m, by + m, c - 2 * m, c - 2 * m, c * 0.18);   // navegadores antigos: quadrado simples
   g.fill();
-  g.fillStyle = "#fff"; g.font = `800 ${c * 0.5}px system-ui, sans-serif`; g.fillText("B", cx(S.base[1]), cy(S.base[0]) + c * 0.03);
+  g.fillStyle = "#fff"; g.font = `800 ${c * 0.5}px system-ui, sans-serif`; g.fillText("B", cx(base[1]), cy(base[0]) + c * 0.03);
+  if (ed) return;
 
-  // robô, com um halo que mostra o que ele está fazendo
-  const rx = cx(robo[1]), ry = cy(robo[0]);
-  const halo = { AnalisandoPlanta: "rgba(249,168,37,.55)", Pulverizando: "rgba(38,179,191,.6)", Recarregando: "rgba(67,160,71,.55)" }[q.estado];
-  if (halo) { g.fillStyle = halo; g.beginPath(); g.arc(rx, ry, c * 0.62, 0, 7); g.fill(); }
-  g.fillStyle = "#ffd600"; g.strokeStyle = "#1b1b1b"; g.lineWidth = Math.max(2, c * 0.06);
-  g.beginPath(); g.arc(rx, ry, c * 0.36, 0, 7); g.fill(); g.stroke();
-  g.font = `${c * 0.44}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-  g.fillStyle = "#000"; g.fillText("🚜", rx, ry + c * 0.03);
+  // robôs (o último desenhado fica por cima), com um halo que mostra o que cada um faz
+  q.robos.forEach((rb, i) => {
+    const p = posRobo(q, i), rx = cx(p[1]), ry = cy(p[0]);
+    const halo = { AnalisandoPlanta: "rgba(249,168,37,.55)", Pulverizando: "rgba(38,179,191,.6)", Recarregando: "rgba(67,160,71,.55)" }[rb.estado];
+    if (halo) { g.fillStyle = halo; g.beginPath(); g.arc(rx, ry, c * 0.62, 0, 7); g.fill(); }
+    g.fillStyle = corRobo(i); g.strokeStyle = "#1b1b1b"; g.lineWidth = Math.max(2, c * 0.06);
+    g.beginPath(); g.arc(rx, ry, c * 0.36, 0, 7); g.fill(); g.stroke();
+    g.font = `${c * 0.44}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+    g.fillStyle = "#000"; g.fillText("🚜", rx, ry + c * 0.03);
+    if (S.modo === "frota") {                    // número do robô
+      const bxr = rx + c * 0.3, byr = ry - c * 0.3, rr = Math.max(7, c * 0.17);
+      g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(bxr, byr, rr, 0, 7); g.fill();
+      g.fillStyle = "#fff"; g.font = `800 ${rr * 1.25}px system-ui, sans-serif`; g.fillText(String(i + 1), bxr, byr + 1);
+    }
+  });
+}
+function tracar(g, pts, cx, cy) {
+  g.beginPath(); g.moveTo(cx(pts[0][1]), cy(pts[0][0]));
+  for (const p of pts.slice(1)) g.lineTo(cx(p[1]), cy(p[0]));
+  g.stroke();
 }
 window.addEventListener("resize", () => desenharMapa());
 
-function iniciarAnim(de, para, dur) {
-  S.anim = { de, para, t0: performance.now(), dur };
-  if (!S.raf) S.raf = requestAnimationFrame(loopAnim);
-}
-function cancelarAnim() { S.anim = null; }
+function animar() { if (!S.raf) S.raf = requestAnimationFrame(loopAnim); }
 function loopAnim() {
   S.raf = 0;
-  if (!S.anim) return;
-  if (performance.now() - S.anim.t0 >= S.anim.dur) { S.anim = null; desenharMapa(); return; }
-  desenharMapa(); S.raf = requestAnimationFrame(loopAnim);
+  const agora = performance.now();
+  if (S.anim && agora - S.anim.t0 >= S.anim.dur) S.anim = null;
+  if (S.buscaAnim && agora - S.buscaAnim.t0 >= S.buscaAnim.dur) S.buscaAnim = null;
+  desenharMapa();
+  if (S.anim || S.buscaAnim) S.raf = requestAnimationFrame(loopAnim);
 }
 
 /* ------------------------------------------------- painéis laterais ------ */
 function corBateria(p) { return p < 25 ? "#e53935" : p < 50 ? "#f9a825" : "#43a047"; }
+const pct = (v, max) => Math.max(0, Math.min(100, max ? v / max * 100 : 0));
 
 function atualizarLateral(q) {
-  $("#bat-v").textContent = Math.round(q.bateria) + "%";
-  $("#bat-b").style.width = Math.max(0, Math.min(100, q.bateria)) + "%";
-  $("#bat-b").style.background = corBateria(q.bateria);
-  $("#tan-v").textContent = `${Math.round(q.tanque)} / ${Math.round(S.tanqueMax)} L`;
-  $("#tan-b").style.width = (S.tanqueMax ? Math.max(0, Math.min(100, q.tanque / S.tanqueMax * 100)) : 0) + "%";
+  const frota = S.modo === "frota";
+  $("#situacao-titulo").textContent = frota ? "Situação da frota" : "Situação do robô";
+  if (!frota) {
+    const r = q.robos[0];
+    $("#situacao").innerHTML = `
+      <div class="medidor"><div class="med-topo"><span>Bateria</span><strong>${Math.round(r.bateria)}%</strong></div>
+        <div class="trilho"><i style="width:${pct(r.bateria, 100)}%;background:${corBateria(r.bateria)}"></i></div></div>
+      <div class="medidor"><div class="med-topo"><span>Tanque de defensivo</span><strong>${Math.round(r.tanque)} / ${Math.round(S.tanqueMax)} L</strong></div>
+        <div class="trilho"><i style="width:${pct(r.tanque, S.tanqueMax)}%;background:#1e88e5"></i></div></div>`;
+  } else {
+    $("#situacao").innerHTML = q.robos.map((r, i) => `
+      <div class="robo-linha"><i class="cor" style="background:${corRobo(i)}"></i>
+        <span><b>${nomeRobo(i)}</b><small>${esc(fase(r.estado).nome)}</small></span>
+        <div class="trilho" title="Bateria"><i style="width:${pct(r.bateria, 100)}%;background:${corBateria(r.bateria)}"></i></div>
+        <span class="num">${Math.round(r.bateria)}% · ${Math.round(r.tanque)} L</span></div>`).join("");
+  }
 
   const feitos = S.total - q.restantes;
   $("#prog-v").textContent = S.total ? `${feitos} de ${S.total}` : "Nenhum ponto";
   $("#pontos").innerHTML = Array.from({ length: S.total }, (_, i) => `<i class="${i < feitos ? "feito" : ""}"></i>`).join("");
-  const plural = (n, um, varios) => `<b>${n}</b> ${n === 1 ? um : varios}`;
-  $("#n-pulv").innerHTML = plural(q.pulverizacoes, "pulverização", "pulverizações");
-  $("#n-rec").innerHTML = plural(q.recargas, "recarga", "recargas");
+  const pulv = q.robos.reduce((s, r) => s + r.pulverizacoes, 0), rec = q.robos.reduce((s, r) => s + r.recargas, 0);
+  $("#n-pulv").innerHTML = plural(pulv, "pulverização", "pulverizações");
+  $("#n-rec").innerHTML = plural(rec, "recarga", "recargas");
 
-  const d = q.decisao;
-  if (!d) {
-    $("#ia").innerHTML = `<p class="ia-vazio">A IA entra em ação quando o robô chega a um ponto suspeito. Ela lê a cor, o tamanho da folha e a altura da planta.</p>`;
-  } else {
-    const praga = d.classe === "PRAGA";
-    const escala = Math.max(0.2, ...d.fatores.map(f => Math.abs(f.valor)));
-    const l = d.leitura || [];
-    const valores = [`${Math.round(l[0])} de 255`, `${Math.round(l[1])} cm²`, `${Math.round(l[2])} cm`];
-    const nomes = ["intensidade_verde", "area_foliar_cm2", "altura_cm"];
-    const fatores = d.fatores.map((f) => {
-      const w = Math.min(50, Math.abs(f.valor) / escala * 50);
-      const estilo = f.valor >= 0 ? `left:50%;width:${w}%;background:var(--praga)` : `right:50%;width:${w}%;background:var(--saudavel)`;
-      const v = l.length ? valores[nomes.indexOf(f.nome)] : "";
-      return `<div class="fator"><div class="nome"><span>${esc(NOMES_FATOR[f.nome] || f.nome)}</span><em>${esc(v || "")}</em></div>
-              <div class="fbarra"><i style="${estilo}"></i></div></div>`;
-    }).join("");
-    $("#ia").innerHTML = `
-      <div class="veredito ${praga ? "praga" : "saudavel"}"><strong>${praga ? "Praga" : "Saudável"}</strong><span>certeza de ${d.confianca}%</span></div>
-      ${fatores ? `<p class="mini">O que pesou na decisão:</p>${fatores}
-        <div class="fleg"><span>← aponta saudável</span><span>aponta praga →</span></div>` : ""}`;
-  }
+  // decisão da IA: no robô único a do momento; na frota, a mais recente de qualquer robô
+  const i = q.robos.findIndex(r => r.decisao);
+  $("#ia-titulo").textContent = frota && i >= 0 ? `O que a IA decidiu · ${nomeRobo(i)}` : "O que a IA decidiu";
+  $("#ia").innerHTML = i < 0
+    ? `<p class="ia-vazio">A IA entra em ação quando um robô chega a um ponto suspeito. Ela lê a cor, o tamanho da folha e a altura da planta.</p>`
+    : htmlDecisao(q.robos[i].decisao);
+
+  // A* × Dijkstra, somando todas as rotas planejadas até este momento
+  const [a, d] = S.somaBusca[S.idx] || [0, 0];
+  $("#algo-a").style.width = pct(a, Math.max(a, d)) + "%"; $("#algo-a-v").textContent = a;
+  $("#algo-d").style.width = pct(d, Math.max(a, d)) + "%"; $("#algo-d-v").textContent = d;
+  $("#algo-p").textContent = d > 0
+    ? `Para planejar as rotas até agora, o A* examinou ${a} células e o Dijkstra examinaria ${d}: ${Math.round((1 - a / d) * 100)}% menos trabalho, com a mesma rota.`
+    : "Células examinadas para planejar as rotas até agora. O A* usa a distância até o destino para não procurar à toa.";
 
   // registro técnico: as 5 mensagens mais recentes (sem repetir)
   const msgs = [];
-  for (let i = S.idx; i >= 0 && msgs.length < 5; i--) {
-    const m = S.quadros[i].log; if (m && !msgs.includes(m)) msgs.push(m);
+  for (let k = S.idx; k >= 0 && msgs.length < 5; k--) {
+    const m = S.quadros[k].log; if (m && !msgs.includes(m)) msgs.push(m);
   }
   $("#registro").innerHTML = msgs.map(m => `<li>${esc(m)}</li>`).join("");
-
   atualizarResultado();
+}
+
+function htmlDecisao(d) {
+  const praga = d.classe === "PRAGA";
+  const escala = Math.max(0.2, ...d.fatores.map(f => Math.abs(f.valor)));
+  const l = d.leitura || [];
+  const valores = { intensidade_verde: `${Math.round(l[0])} de 255`, area_foliar_cm2: `${Math.round(l[1])} cm²`, altura_cm: `${Math.round(l[2])} cm` };
+  const fatores = d.fatores.map((f) => {
+    const w = Math.min(50, Math.abs(f.valor) / escala * 50);
+    const estilo = f.valor >= 0 ? `left:50%;width:${w}%;background:var(--praga)` : `right:50%;width:${w}%;background:var(--saudavel)`;
+    return `<div class="fator"><div class="nome"><span>${esc(NOMES_FATOR[f.nome] || f.nome)}</span><em>${esc(l.length ? valores[f.nome] || "" : "")}</em></div>
+            <div class="fbarra"><i style="${estilo}"></i></div></div>`;
+  }).join("");
+  return `<div class="veredito ${praga ? "praga" : "saudavel"}"><strong>${praga ? "Praga" : "Saudável"}</strong><span>certeza de ${d.confianca}%</span></div>
+    ${fatores ? `<p class="mini">O que pesou na decisão:</p>${fatores}<div class="fleg"><span>← aponta saudável</span><span>aponta praga →</span></div>` : ""}`;
 }
 
 function atualizarResultado() {
   const box = $("#resultado"), r = S.resumo;
-  const fim = r && S.idx === S.quadros.length - 1 && S.quadros[S.idx].estado !== "FalhaCritica";
+  const fim = !S.editando && r && S.idx === S.quadros.length - 1 && r.estado_final !== "FalhaCritica";
   box.hidden = !fim;
-  $("#ia-card").hidden = fim;                // no fim não há decisão em curso: o resultado ocupa o lugar
+  $("#ia-card").hidden = !!fim;
   if (!fim) return;
   const selo = (a) => a === "PULVERIZADO" ? `<span class="selo pulverizado">Pulverizado</span>`
     : a === "PRESERVADO" ? `<span class="selo preservado">Preservado</span>` : `<span class="selo outro">${esc(a)}</span>`;
-  const linhas = r.alvos.map(a => `<tr><td>linha ${a.pos[0] + 1}, coluna ${a.pos[1] + 1}</td><td>${selo(a.acao)}</td>
-      <td>${a.confianca != null ? a.confianca + "%" : "—"}</td></tr>`).join("");
+  const frota = S.modo === "frota";
+  const ponto = (a) => `linha ${a.pos[0] + 1}, coluna ${a.pos[1] + 1}`;
+  const detalhe = frota
+    ? `<table><thead><tr><th>Robô</th><th>Pontos</th><th>Distância</th><th>Recargas</th></tr></thead><tbody>
+        ${r.robos.map((x, i) => `<tr><td><span class="selo outro" style="background:${corRobo(i)};color:#1b1b1b">${nomeRobo(i)}</span></td>
+          <td>${x.alvos_atendidos} / ${x.alvos_total}</td><td>${x.distancia} blocos</td><td>${x.recargas}</td></tr>`).join("")}</tbody></table>
+       <p class="mini">Divisão por ${esc(r.metodo)}. Distância somada: ${r.distancia} blocos.</p>`
+    : `<table><thead><tr><th>Ponto</th><th>Ação</th><th>Certeza</th></tr></thead><tbody>
+        ${r.alvos.map(a => `<tr><td>${ponto(a)}</td><td>${selo(a.acao)}</td><td>${a.confianca != null ? a.confianca + "%" : "—"}</td></tr>`).join("")
+          || '<tr><td colspan="3">Nenhum ponto processado.</td></tr>'}</tbody></table>
+       <p class="mini">Percorreu ${r.distancia} blocos e gastou ${r.energia}% de bateria no total.</p>`;
   box.innerHTML = `<h2>Resultado da missão</h2>
     <div class="tiles">
       <div class="tile"><small>Pontos atendidos</small><strong>${r.alvos_atendidos} / ${r.alvos_total}</strong></div>
       <div class="tile"><small>Defensivo poupado</small><strong>${r.litros_poupados} L</strong></div>
-      <div class="tile"><small>Pulverizações</small><strong>${r.pulverizacoes}</strong></div>
+      ${frota ? `<div class="tile"><small>Ciclos até terminar</small><strong>${r.ciclos}</strong></div>`
+              : `<div class="tile"><small>Pulverizações</small><strong>${r.pulverizacoes}</strong></div>`}
       <div class="tile"><small>Recargas</small><strong>${r.recargas}</strong></div>
     </div>
-    <details class="mais"><summary>Ver ponto a ponto</summary>
-      <table><thead><tr><th>Ponto</th><th>Ação</th><th>Certeza</th></tr></thead><tbody>${linhas || '<tr><td colspan="3">Nenhum ponto processado.</td></tr>'}</tbody></table>
-      <p class="mini">Percorreu ${r.distancia} blocos e gastou ${r.energia}% de bateria no total.</p>
-    </details>`;
+    <details class="mais"><summary>${frota ? "Ver robô a robô" : "Ver ponto a ponto"}</summary>${detalhe}</details>`;
 }
 
 /* ------------------------------------------------------- tela ----------- */
 function atualizarTudo() {
+  if (S.editando) return desenharEdicao();
   const q = S.quadros[S.idx]; if (!q) return;
-  const f = FASES[q.estado] || { nome: q.estado, cor: "#999" };
-  const [titulo, sub] = narrar(q);
+  const [f, titulo, sub] = S.modo === "frota" ? narrarFrota(q) : narrarUm(q);
   $("#fase-nome").textContent = f.nome; $("#fase-ponto").style.background = f.cor;
   $("#titulo").textContent = titulo; $("#sub").textContent = sub;
   cv.setAttribute("aria-label", `Mapa da lavoura. ${titulo}`);
@@ -568,17 +729,21 @@ function atualizarPlayer() {
   $("#b-play").textContent = S.playing ? "Pausar" : fim ? "Rever" : "Reproduzir";
   $("#b-ant").disabled = n === 0 || S.idx <= 0;
   $("#b-prox").disabled = n === 0 || fim;
+  $("#player").classList.toggle("desligado", !!S.editando);
 }
 
-function ir(n, { animar = false } = {}) {
+function ir(n, { animar: comAnimacao = false } = {}) {
   if (!S.quadros.length) return;
   const novo = Math.max(0, Math.min(S.quadros.length - 1, n)), ant = S.idx;
   S.idx = novo;
   const p = S.quadros[ant], q = S.quadros[novo];
-  if (animar && !REDUZIR && novo === ant + 1 && !igual(p.pos, q.pos)) {
-    iniciarAnim(p.pos, q.pos, Math.min(260, p.pausa * 1000 / S.speed * 0.85));
-  } else cancelarAnim();
+  const passoUnico = comAnimacao && !REDUZIR && novo === ant + 1;
+  S.anim = passoUnico && q.robos.some((r, i) => !igual(r.pos, p.robos[i].pos))
+    ? { de: p.robos.map(r => r.pos), t0: performance.now(), dur: Math.min(260, p.pausa * 1000 / S.speed * 0.85) } : null;
+  S.buscaAnim = passoUnico && q.robos.some(r => r.busca)
+    ? { t0: performance.now(), dur: q.pausa * 1000 / S.speed * 0.6 } : null;
   atualizarTudo();
+  if (S.anim || S.buscaAnim) animar();
 }
 
 /* ------------------------------------------------------ reprodução ------- */
@@ -596,7 +761,7 @@ function passo() {
   else definirPlay(false);
 }
 function definirPlay(v) {
-  S.playing = v && S.quadros.length > 0;
+  S.playing = v && S.quadros.length > 0 && !S.editando;
   if (S.playing) { if (S.idx >= S.quadros.length - 1) ir(0); agendar(); } else cancelarTimer();
   atualizarPlayer();
 }
@@ -609,6 +774,7 @@ $("#slider").addEventListener("input", (e) => pausarEIr(+e.target.value));
 $("#velocidade").addEventListener("change", (e) => { S.speed = +e.target.value; if (S.playing) agendar(); });
 
 document.addEventListener("keydown", (e) => {
+  if (S.editando) return;
   const t = e.target, tag = t.tagName;
   if (tag === "SELECT" || tag === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
   const noSlider = t.id === "slider";
@@ -624,32 +790,89 @@ document.addEventListener("keydown", (e) => {
 /* ------------------------------------------------- vista mapa/foto ------- */
 // Na vista "Foto aérea" o mapa é desenhado sobre a foto: o robô anda pela imagem real,
 // e as linhas da grade mostram como ele a divide em células.
-function atualizarVista() {
-  const temFoto = !!S.foto;
-  $("#vistas").hidden = !temFoto;
-  if (!temFoto) S.vista = "mapa";
+function atualizarTopoMapa() {
+  const ed = !!S.editando;
+  $("#vistas").hidden = ed || !S.foto;
+  if (!S.foto) S.vista = "mapa";
   document.querySelectorAll("#vistas button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.vista === S.vista)));
-  desenharMapa();
+  $("#chip-edicao").hidden = ed || !S.sel.edicao;
+  $("#editor").hidden = !ed;
+  $("#caixa").classList.toggle("editando", ed);
+  $("#b-editar").classList.toggle("ativo", ed);
 }
 $("#vistas").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  S.vista = b.dataset.vista; atualizarVista();
+  S.vista = b.dataset.vista; atualizarTopoMapa(); desenharMapa();
 });
 
 function desenharLegenda() {
   const item = (cor, txt, forma = "") => `<span><i style="background:${cor};${forma}"></i>${txt}</span>`;
   $("#legenda").innerHTML = item(COR[0], "Caminho livre") + item(COR[1], "Obstáculo") + item(COR[2], "Lavoura")
     + item(COR[3], "Ponto suspeito") + item(COR[4], "Praga tratada") + item(COR[5], "Planta saudável")
-    + item("#0d47a1", "Base") + item("#ffd600", "Robô", "border-radius:50%;border:2px solid #1b1b1b;width:13px;height:13px");
+    + item("#0d47a1", "Base") + item("#ffd600", "Robô", "border-radius:50%;border:2px solid #1b1b1b;width:13px;height:13px")
+    + item("rgba(92,107,192,.5)", "Busca do A*") + item("#fff", "Rota escolhida", "border:2px dashed #555;height:6px;width:18px;border-radius:0");
 }
+
+/* ------------------------------------------------------- editor --------- */
+function entrarEdicao() {
+  if (!S.quadros.length) return;
+  definirPlay(false);
+  const g0 = S.quadros[0].gridAtual.replace(/[45]/g, "3").split("");
+  S.editando = { grid: g0, base: S.base.slice(), ferramenta: "1" };
+  S.vista = "mapa";
+  $("#ferramentas").innerHTML = FERRAMENTAS.map(f =>
+    `<button type="button" data-v="${f.v}" aria-pressed="${f.v === "1"}"><i style="background:${f.cor}"></i>${f.nome}</button>`).join("");
+  atualizarTopoMapa(); atualizarResultado(); atualizarPlayer();
+  desenharEdicao();
+}
+function desenharEdicao() {
+  $("#fase-nome").textContent = "Editor"; $("#fase-ponto").style.background = "#5d4037";
+  $("#titulo").textContent = "Desenhe a sua lavoura";
+  $("#sub").textContent = "Clique ou arraste no mapa: ponha pedras no caminho, crie focos de praga ou mude a base. Depois clique em Rodar missão.";
+  desenharMapa();
+}
+function sairEdicao() { S.editando = null; atualizarTopoMapa(); atualizarTudo(); }
+
+$("#ferramentas").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !S.editando) return;
+  S.editando.ferramenta = b.dataset.v;
+  document.querySelectorAll("#ferramentas button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+});
+function pintar(e) {
+  const ed = S.editando; if (!ed) return;
+  const r0 = cv.getBoundingClientRect(), c = r0.width / S.colunas;
+  const lin = Math.floor((e.clientY - r0.top) / c), col = Math.floor((e.clientX - r0.left) / c);
+  if (lin < 0 || col < 0 || lin >= S.linhas || col >= S.colunas) return;
+  const i = lin * S.colunas + col, f = ed.ferramenta;
+  if (f === "B") { if (ed.grid[i] !== "1" && ed.grid[i] !== "3") ed.base = [lin, col]; }
+  else if (!(igual(ed.base, [lin, col]) && (f === "1" || f === "3"))) ed.grid[i] = f;
+  desenharMapa();
+}
+cv.addEventListener("pointerdown", (e) => { if (!S.editando) return; cv.setPointerCapture(e.pointerId); pintar(e); });
+cv.addEventListener("pointermove", (e) => { if (S.editando && e.buttons) pintar(e); });
+$("#b-editar").addEventListener("click", () => S.editando ? sairEdicao() : entrarEdicao());
+$("#b-cancelar-edicao").addEventListener("click", sairEdicao);
+$("#b-rodar-edicao").addEventListener("click", () => {
+  S.sel.edicao = { grid: S.editando.grid.join(""), base: S.editando.base };
+  S.editando = null; atualizarTopoMapa(); simular();
+});
+$("#b-desfazer").addEventListener("click", () => { S.sel.edicao = null; simular(); });
 
 /* ----------------------------------------------- carregar missão --------- */
 function carregar(d) {
-  cancelarTimer(); cancelarAnim();
+  cancelarTimer(); S.anim = null; S.buscaAnim = null;
   S.linhas = d.linhas; S.colunas = d.colunas; S.base = d.base; S.tanqueMax = d.tanque_max;
-  S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo;
-  let grid = null;
-  S.quadros = d.quadros.map((q) => { if (q.grid) grid = q.grid; q.gridAtual = grid; return q; });
+  S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo; S.modo = d.modo; S.divisao = d.divisao;
+  if (!d.editada) S.sel.edicao = null;
+  let grid = null, a = 0, dj = 0;
+  S.somaBusca = [];
+  S.quadros = d.quadros.map((q) => {
+    if (q.grid) grid = q.grid;
+    q.gridAtual = grid;
+    for (const r of q.robos) if (r.busca) { a += r.busca.explorados.length; dj += r.busca.dijkstra; }
+    S.somaBusca.push([a, dj]);
+    return q;
+  });
   S.idx = 0;
   $("#caixa").style.aspectRatio = `${S.colunas} / ${S.linhas}`;
   S.fotoImg = null;
@@ -659,7 +882,7 @@ function carregar(d) {
     im.src = d.foto_url || "/img/" + encodeURI(S.foto);
     S.fotoImg = im;
   }
-  atualizarVista();
+  atualizarTopoMapa();
   atualizarTudo();
   definirPlay(true);
 }
@@ -671,7 +894,7 @@ async function simular() {
     const d = await api("/api/simular", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S.sel) });
     if (meu === S.token) carregar(d);
   } catch (e) {
-    if (meu === S.token) aviso(e.message);
+    if (meu === S.token) { aviso(e.message); atualizarTopoMapa(); }
   } finally {
     if (meu === S.token) $("#carregando").hidden = true;
   }
@@ -685,7 +908,10 @@ function refletirAjustes() {
   $("#inspecao").value = S.sel.inspecao; $("#inspecao-v").textContent = S.sel.inspecao;
   $("#grid").disabled = manual; $("#inspecao").disabled = manual;
   $("#cenario").value = S.sel.cenario; $("#ortools").checked = S.sel.ortools;
+  $("#estrategia").value = S.sel.estrategia; $("#estrategia").disabled = S.sel.robos === 1;
+  $("#ortools").disabled = S.sel.robos > 1;
   $("#lavoura").value = S.sel.imagem;
+  document.querySelectorAll("#robos button").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.n === S.sel.robos)));
 }
 function desenharSeletor() {
   const sel = $("#lavoura"); sel.replaceChildren();
@@ -702,12 +928,18 @@ async function carregarImagens() {
   if (!S.sel.imagem) S.sel.imagem = S.imagens.length ? S.imagens[0].id : MANUAL;
   desenharSeletor();
 }
-
-$("#lavoura").addEventListener("change", (e) => { S.sel.imagem = e.target.value; refletirAjustes(); simular(); });
-$("#grid").addEventListener("input", (e) => { S.sel.grid = +e.target.value; refletirAjustes(); simularDepois(); });
-$("#inspecao").addEventListener("input", (e) => { S.sel.inspecao = +e.target.value; refletirAjustes(); simularDepois(); });
+// Mudar a lavoura ou o tamanho do mapa invalida a edição (o grid é outro); o resto a mantém.
+const mudarMapa = (fn) => (e) => { fn(e); S.sel.edicao = null; if (S.editando) S.editando = null; refletirAjustes(); };
+$("#lavoura").addEventListener("change", mudarMapa((e) => { S.sel.imagem = e.target.value; simular(); }));
+$("#grid").addEventListener("input", mudarMapa((e) => { S.sel.grid = +e.target.value; simularDepois(); }));
+$("#inspecao").addEventListener("input", mudarMapa((e) => { S.sel.inspecao = +e.target.value; simularDepois(); }));
 $("#cenario").addEventListener("change", (e) => { S.sel.cenario = e.target.value; simular(); });
+$("#estrategia").addEventListener("change", (e) => { S.sel.estrategia = e.target.value; simular(); });
 $("#ortools").addEventListener("change", (e) => { S.sel.ortools = e.target.checked; simular(); });
+$("#robos").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || +b.dataset.n === S.sel.robos) return;
+  S.sel.robos = +b.dataset.n; S.editando = null; refletirAjustes(); simular();
+});
 document.addEventListener("click", (e) => { const d = $("#ajustes"); if (d.open && !d.contains(e.target)) d.open = false; });
 
 /* -------------------------------------------------------- upload -------- */
@@ -718,7 +950,7 @@ async function enviar(arquivo) {
   try {
     const d = await api("/api/upload?nome=" + encodeURIComponent(arquivo.name), {
       method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: arquivo });
-    S.sel.imagem = d.id;
+    S.sel.imagem = d.id; S.sel.edicao = null; S.editando = null;
     await carregarImagens();
     simular();
   } catch (e) { aviso(e.message); }

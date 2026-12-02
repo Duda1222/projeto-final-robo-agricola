@@ -21,6 +21,7 @@ requirements.txt. O servidor escuta apenas em 127.0.0.1.
 import argparse
 import base64
 import contextlib
+import heapq
 import io
 import json
 import re
@@ -31,6 +32,7 @@ import warnings
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 import matplotlib.pyplot as plt            # a simulação web não cria figuras; só fecha as que sobrarem
@@ -39,6 +41,7 @@ from PIL import Image
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 import codigo_completo as cc               # noqa: E402  (o projeto original, intacto)
+import frota_multi_robo as fm             # noqa: E402  (a extensão de frota, intacta)
 
 cc.VELOCIDADE_ANIMACAO = 0.0               # o ritmo da animação passa a ser do navegador
 
@@ -47,7 +50,7 @@ MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 EXTENSOES = {".png", ".jpg", ".jpeg"}
 MANUAL = "manual"                           # id do mapa 10x10 digitado à mão
 
-LIMITES = {"grid": (6, 24), "inspecao": (0, 10)}
+LIMITES = {"grid": (6, 24), "inspecao": (0, 10), "robos": (1, 4)}
 CENARIOS = {"AUTO", "PRAGA", "SAUDAVEL"}
 
 DADOS_TREINO = cc.carregar_dados_treinamento()
@@ -102,24 +105,68 @@ def foto_como_dados(caminho, lado_max=560):
 
 
 # --------------------------------------------------------------- simulação ---
-class RoboWeb(cc.RoboAgricolaAutonomo):
+PERFIL_PRAGA = [188, 13.0, 14.5]          # mesmos perfis do bloco principal do projeto
+PERFIL_SAUDAVEL = [120, 47.0, 81.0]
+ESTRATEGIAS = {"cpsat", "guloso", "vrp"}
+
+
+def busca_astar(grid, origem, destino, heuristica=True):
     """
-    Mesmo robô do projeto, sem matplotlib. Cada vez que o robô "desenharia" a
-    tela (desenhar), guardamos um quadro com os dados: posição, bateria, o que
-    a IA decidiu etc. É a página que transforma isso em imagem.
+    O MESMO A* do projeto (calcular_rota_astar_grid: mesmos custos de terreno,
+    mesma heurística de Manhattan e mesmo desempate), mas anotando a ordem em
+    que cada célula foi examinada. É isso que a página anima como o "A*
+    pensando". Com heuristica=False vira Dijkstra, usado só para comparar
+    quantas células cada um precisa examinar.
+    """
+    if origem == destino:
+        return [], []
+    linhas, colunas = len(grid), len(grid[0])
+    fila = [(0, 0, origem)]
+    contador = 0
+    veio_de, custo_g = {}, {origem: 0}
+    examinadas, vistas = [], set()
+    while fila:
+        _, _, atual = heapq.heappop(fila)
+        if atual not in vistas:
+            vistas.add(atual)
+            examinadas.append(atual)
+        if atual == destino:
+            caminho = []
+            while atual in veio_de:
+                caminho.append(atual)
+                atual = veio_de[atual]
+            return caminho[::-1], examinadas
+        for dr, dc in ((-1, 0), (1, 0), (0, 1), (0, -1)):
+            nr, nc = atual[0] + dr, atual[1] + dc
+            if 0 <= nr < linhas and 0 <= nc < colunas:
+                celula = grid[nr][nc]
+                if celula == 1:
+                    continue
+                novo_g = custo_g[atual] + (3 if celula == 2 else 1)
+                vizinho = (nr, nc)
+                if vizinho not in custo_g or novo_g < custo_g[vizinho]:
+                    custo_g[vizinho] = novo_g
+                    h = abs(nr - destino[0]) + abs(nc - destino[1]) if heuristica else 0
+                    veio_de[vizinho] = atual
+                    contador += 1
+                    heapq.heappush(fila, (novo_g + h, contador, vizinho))
+    return None, examinadas
+
+
+def _par(p):
+    return [int(p[0]), int(p[1])]
+
+
+class RastreiaRobo:
+    """
+    Acrescenta ao robô do projeto o que a página precisa mostrar, sem mudar o
+    comportamento dele: a decisão da IA de cada alvo e a busca do A* de cada
+    trecho percorrido.
     """
     _decisao_feita = False      # a IA já decidiu sobre o alvo atual?
-    _ultimo_grid = None
-
-    def __init__(self, *args, **kwargs):
-        kwargs["render_proprio"] = False        # não cria figura do matplotlib
-        self.historico = []
-        super().__init__(*args, **kwargs)
-
-    def mudar_estado(self, novo_estado):
-        super().mudar_estado(novo_estado)
-        if not isinstance(novo_estado, (cc.AnalisandoPlanta, cc.Pulverizando)):
-            self._decisao_feita = False         # decisão só vale durante a análise/pulverização
+    _ultima_decisao = None      # para a frota: a decisão continua visível por alguns ciclos
+    _ciclo_decisao = -99
+    _busca = None               # busca do A* do trecho que acabou de começar
 
     def explicar_decisao(self, leitura_df):
         # Chamado uma vez por análise, logo depois de a IA classificar a planta.
@@ -127,36 +174,102 @@ class RoboWeb(cc.RoboAgricolaAutonomo):
         self._decisao_feita = True
         return resultado
 
-    def desenhar(self, pausa=0.30):
-        self.historico.append(self._quadro(pausa))
+    def mudar_estado(self, novo_estado):
+        saindo_da_analise = isinstance(self.estado_atual, cc.AnalisandoPlanta)
+        super().mudar_estado(novo_estado)
+        if saindo_da_analise and self._decisao_feita:
+            self._ultima_decisao = self.decisao_atual()
+            self._ciclo_decisao = getattr(self.coordenador, "ciclos", 0)
+        if not isinstance(novo_estado, (cc.AnalisandoPlanta, cc.Pulverizando)):
+            self._decisao_feita = False
 
-    def _quadro(self, pausa):
-        grid = "".join(str(v) for linha in self.grid for v in linha)
-        mudou = grid != self._ultimo_grid       # o mapa só é reenviado quando muda
-        self._ultimo_grid = grid
-        decisao = None
-        if self._decisao_feita:
-            decisao = {
-                "classe": "PRAGA" if self.diagnostico_ia.startswith("PRAGA") else "SAUDÁVEL",
-                "confianca": round(float(self.confianca_atual)),
-                "leitura": [float(v) for v in self.leitura_atual] if self.leitura_atual else None,
-                "fatores": [{"nome": n, "valor": round(float(v), 3)} for n, v in self.contribuicoes_shap],
-            }
+    def iniciar_navegacao(self, rota, fase="IDA"):
+        origem = self.posicao_atual
+        super().iniciar_navegacao(rota, fase)
+        if rota:
+            _, examinadas = busca_astar(self.grid, origem, rota[-1])
+            _, dijkstra = busca_astar(self.grid, origem, rota[-1], heuristica=False)
+            self._busca = {"origem": _par(origem), "rota": [_par(c) for c in rota],
+                           "explorados": [_par(c) for c in examinadas], "dijkstra": len(dijkstra),
+                           "volta": fase != "IDA"}
+
+    def decisao_atual(self):
         return {
+            "classe": "PRAGA" if self.diagnostico_ia.startswith("PRAGA") else "SAUDÁVEL",
+            "confianca": round(float(self.confianca_atual)),
+            "leitura": [float(v) for v in self.leitura_atual] if self.leitura_atual else None,
+            "fatores": [{"nome": n, "valor": round(float(v), 3)} for n, v in self.contribuicoes_shap],
+        }
+
+    def estado_publico(self, decisao):
+        busca, self._busca = self._busca, None      # cada busca aparece em um quadro só
+        return {
+            "id": self.identificador,
             "estado": self.nome_estado,
-            "pausa": pausa,                     # quanto tempo o projeto original ficava neste quadro
-            "pos": [int(x) for x in self.posicao_atual],
-            "alvo": [int(x) for x in self.alvo] if self.alvo else None,
+            "pos": _par(self.posicao_atual),
+            "alvo": _par(self.alvo) if self.alvo else None,
             "bateria": round(float(self.bateria_atual), 1),
             "tanque": round(float(self.litros_tanque), 1),
-            "restantes": len(self.alvos_pendentes),
+            "motivo": self.motivo_retorno,
             "pulverizacoes": self.total_pulverizacoes,
             "recargas": self.recargas,
-            "motivo": self.motivo_retorno,
             "decisao": decisao,
-            "grid": grid if mudou else None,
-            "log": self.logs[-1][2:] if self.logs else "",
+            "busca": busca,
         }
+
+
+class GravaQuadros:
+    """Transforma o estado de todos os robôs em um quadro de dados para a página."""
+    _ultimo_grid = None
+
+    def _novo_quadro(self, grid, robos, pausa, log, restantes):
+        texto = "".join(str(v) for linha in grid for v in linha)
+        mudou = texto != self._ultimo_grid           # o mapa só é reenviado quando muda
+        self._ultimo_grid = texto
+        self.historico.append({"pausa": pausa, "grid": texto if mudou else None,
+                               "log": log, "restantes": restantes, "robos": robos})
+
+
+class RoboWeb(RastreiaRobo, GravaQuadros, cc.RoboAgricolaAutonomo):
+    """Robô único: cada vez que o projeto "desenharia" a tela, vira um quadro de dados."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs["render_proprio"] = False             # não cria figura do matplotlib
+        self.historico = []
+        super().__init__(*args, **kwargs)
+
+    def desenhar(self, pausa=0.30):
+        robo = self.estado_publico(self.decisao_atual() if self._decisao_feita else None)
+        if robo["busca"]:
+            pausa = max(pausa, 1.8)                  # tempo para a página animar a busca do A*
+        self._novo_quadro(self.grid, [robo], pausa,
+                          self.logs[-1][2:] if self.logs else "", len(self.alvos_pendentes))
+
+
+class RoboDaFrota(RastreiaRobo, cc.RoboAgricolaAutonomo):
+    """Robô de uma frota: quem grava os quadros é a FrotaWeb."""
+
+
+class FrotaWeb(GravaQuadros, fm.FrotaAgricola):
+    """A frota do projeto (divisão, passos intercalados, colisões), gravando quadros de dados."""
+    CICLOS_DECISAO_VISIVEL = 4
+
+    def __init__(self, *args, **kwargs):
+        self.historico = []
+        # A FrotaAgricola cria os robôs pelo nome RoboAgricolaAutonomo: aqui eles nascem rastreados.
+        with mock.patch.object(fm, "RoboAgricolaAutonomo", RoboDaFrota):
+            super().__init__(*args, **kwargs)
+        plt.close(self.fig)                          # a figura do matplotlib não é usada
+
+    def renderizar(self, pausa=0.22):
+        robos = []
+        for r in self.robos:
+            recente = self.ciclos - r._ciclo_decisao <= self.CICLOS_DECISAO_VISIVEL
+            robos.append(r.estado_publico(r._ultima_decisao if recente else None))
+        if any(r["busca"] for r in robos):
+            pausa = max(pausa, 0.9)
+        self._novo_quadro(self.grid, robos, pausa, self.logs[-1][2:] if self.logs else "",
+                          sum(len(r.alvos_pendentes) for r in self.robos))
 
 
 def _mapa_manual():
@@ -177,35 +290,71 @@ def _mapa_manual():
     return grid, (0, 0), alvos, leituras, None
 
 
-def _resumir(robo):
-    preservados = sum(1 for a in robo.relatorio_alvos if a["acao"] == "PRESERVADO")
-    energia = robo.energia_gasta_ida + robo.energia_gasta_volta + robo.energia_gasta_pulverizacao
-    alvos = []
-    for a in robo.relatorio_alvos:
-        alvos.append({
-            "pos": [int(x) for x in a["posicao"]], "classe": a["classe"],
-            "confianca": round(float(a["confianca"])) if a["confianca"] else None,
-            "acao": a["acao"],
-        })
-    return {
-        "estado_final": robo.nome_estado,
-        "alvos_total": len(robo.alvos_iniciais),
-        "alvos_atendidos": len(robo.alvos_iniciais) - len(robo.alvos_pendentes),
-        "recargas": robo.recargas,
-        "pulverizacoes": robo.total_pulverizacoes,
-        "distancia": int(robo.distancia_ida + robo.distancia_volta),
-        "energia": round(float(energia), 1),
-        "litros_aplicados": round(float(robo.litros_aplicados), 1),
-        "litros_poupados": round(float(preservados * robo.litros_por_pulverizacao), 1),
-        "alvos": alvos,
-    }
+def _aplicar_edicao(edicao, grid0, leituras0):
+    """
+    Lavoura pintada na página: o grid vem como texto. As manchas de praga são
+    reagrupadas com o mesmo BFS do projeto (_agrupar_clusters); um alvo que já
+    existia mantém a leitura de sensores tirada da foto, e um foco novo recebe
+    o perfil de praga.
+    """
+    linhas, colunas = len(grid0), len(grid0[0])
+    texto = edicao["grid"]
+    if len(texto) != linhas * colunas:
+        raise ValueError("A edição não corresponde ao tamanho do mapa. Edite de novo.")
+    grid = [[int(ch) for ch in texto[r * colunas:(r + 1) * colunas]] for r in range(linhas)]
+    base = tuple(edicao["base"])
+    if not (0 <= base[0] < linhas and 0 <= base[1] < colunas):
+        raise ValueError("A base ficou fora do mapa.")
+    if grid[base[0]][base[1]] in (1, 3):
+        raise ValueError("A base não pode ficar sobre um obstáculo ou um foco de praga.")
+    focos = [(r, c) for r in range(linhas) for c in range(colunas) if grid[r][c] == 3]
+    alvos, grupos, leituras = [], {}, {}
+    for grupo in cc._agrupar_clusters(focos):
+        conhecidos = sorted(c for c in grupo if c in leituras0)
+        representante = conhecidos[0] if conhecidos else min(grupo)
+        alvos.append(representante)
+        grupos[representante] = list(grupo)
+        leituras[representante] = list(leituras0.get(representante, PERFIL_PRAGA))
+    return grid, base, alvos, leituras, grupos
+
+
+def _resumir(robos, ciclos=None, metodo=None):
+    """Resumo da missão; com vários robôs, soma tudo e guarda o detalhe de cada um."""
+    alvos, por_robo = [], []
+    soma = {"alvos_total": 0, "alvos_atendidos": 0, "recargas": 0, "pulverizacoes": 0,
+            "distancia": 0, "energia": 0.0, "litros_aplicados": 0.0, "litros_poupados": 0.0}
+    for robo in robos:
+        preservados = sum(1 for a in robo.relatorio_alvos if a["acao"] == "PRESERVADO")
+        dados = {
+            "alvos_total": len(robo.alvos_iniciais),
+            "alvos_atendidos": len(robo.alvos_iniciais) - len(robo.alvos_pendentes),
+            "recargas": robo.recargas,
+            "pulverizacoes": robo.total_pulverizacoes,
+            "distancia": int(robo.distancia_ida + robo.distancia_volta),
+            "energia": float(robo.energia_gasta_ida + robo.energia_gasta_volta
+                             + robo.energia_gasta_pulverizacao),
+            "litros_aplicados": float(robo.litros_aplicados),
+            "litros_poupados": float(preservados * robo.litros_por_pulverizacao),
+        }
+        for chave, valor in dados.items():
+            soma[chave] += valor
+        por_robo.append({"id": robo.identificador, "estado": robo.nome_estado, **dados})
+        for a in robo.relatorio_alvos:
+            alvos.append({"robo": robo.identificador, "pos": _par(a["posicao"]), "classe": a["classe"],
+                          "confianca": round(float(a["confianca"])) if a["confianca"] else None,
+                          "acao": a["acao"]})
+    for chave in ("energia", "litros_aplicados", "litros_poupados"):
+        soma[chave] = round(soma[chave], 1)
+    finais = {r.nome_estado for r in robos if r.alvos_iniciais} or {robos[0].nome_estado}
+    return {**soma, "estado_final": "FalhaCritica" if "FalhaCritica" in finais else "Concluido",
+            "alvos": alvos, "robos": por_robo, "ciclos": ciclos, "metodo": metodo}
 
 
 def simular(p, foto_embutida=False):
     """Roda uma missão completa e devolve tudo que a página precisa para reproduzi-la."""
     caminho = None
     with EXECUCAO, contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
-        warnings.simplefilter("ignore")         # plt.show() em backend Agg só avisa
+        warnings.simplefilter("ignore")         # plt.show() em backend não interativo só avisa
         try:
             if p["imagem"] == MANUAL:
                 grid, base, alvos, leituras, grupos = _mapa_manual()
@@ -216,31 +365,50 @@ def simular(p, foto_embutida=False):
                 grid, base, alvos, leituras, grupos = cc.imagem_para_grid(
                     str(caminho), tamanho_grid=p["grid"],
                     n_pontos_inspecao=p["inspecao"], mostrar_comparacao=False)
+            if p["edicao"]:
+                grid, base, alvos, leituras, grupos = _aplicar_edicao(p["edicao"], grid, leituras)
 
             # Cenário de demonstração (igual ao bloco principal do projeto)
             if p["cenario"] == "PRAGA":
-                leituras = {pos: [188, 13.0, 14.5] for pos in alvos}
+                leituras = {pos: list(PERFIL_PRAGA) for pos in alvos}
             elif p["cenario"] == "SAUDAVEL":
-                leituras = {pos: [120, 47.0, 81.0] for pos in alvos}
+                leituras = {pos: list(PERFIL_SAUDAVEL) for pos in alvos}
 
             X, y = DADOS_TREINO
-            robo = RoboWeb(grid=grid, base=base, alvos=alvos, X_treino=X, y_treino=y,
-                           leituras_sensores=leituras, grupos_alvo=grupos,
-                           usar_ortools=p["ortools"])
-            robo.operar()
+            if p["robos"] == 1:
+                robo = RoboWeb(grid=grid, base=base, alvos=alvos, X_treino=X, y_treino=y,
+                               leituras_sensores=leituras, grupos_alvo=grupos,
+                               usar_ortools=p["ortools"])
+                robo.operar()
+                fonte, robos, resumo = robo, [robo], _resumir([robo])
+                divisao = [{"id": robo.identificador, "alvos": [_par(a) for a in alvos]}]
+            else:
+                if not alvos:
+                    raise ValueError("Não há nenhum ponto suspeito para a frota dividir.")
+                frota = FrotaWeb(grid=grid, base=base, alvos=alvos, X_treino=X, y_treino=y,
+                                 leituras_sensores=leituras, grupos_alvo=grupos,
+                                 n_robos=p["robos"], estrategia=p["estrategia"], limite_segundos=2)
+                frota.operar()
+                fonte, robos = frota, frota.robos
+                resumo = _resumir(robos, frota.ciclos, frota.metodo_divisao)
+                divisao = [{"id": r.identificador, "alvos": [_par(a) for a in r.alvos_iniciais]}
+                           for r in robos]
         finally:
             plt.close("all")
 
     return {
-        "linhas": robo.linhas, "colunas": robo.colunas,
-        "base": [int(x) for x in robo.base],
-        "total_alvos": len(robo.alvos_iniciais),
-        "tanque_max": float(robo.capacidade_tanque_l),
+        "linhas": len(grid), "colunas": len(grid[0]),
+        "base": _par(base),
+        "total_alvos": len(alvos),
+        "tanque_max": float(cc.CAPACIDADE_TANQUE_L),
+        "modo": "frota" if p["robos"] > 1 else "um",
+        "divisao": divisao,
+        "editada": bool(p["edicao"]),
         "foto": None if p["imagem"] == MANUAL else p["imagem"],
         "foto_url": None if caminho is None else (
             foto_como_dados(caminho) if foto_embutida else "/img/" + p["imagem"]),
-        "quadros": robo.historico,
-        "resumo": _resumir(robo),
+        "quadros": fonte.historico,
+        "resumo": resumo,
     }
 
 
@@ -252,19 +420,34 @@ def validar_params(corpo):
     cenario = str(corpo.get("cenario", "AUTO")).upper()
     if cenario not in CENARIOS:
         raise ValueError("Cenário inválido.")
+    estrategia = str(corpo.get("estrategia", "cpsat")).lower()
+    if estrategia not in ESTRATEGIAS:
+        raise ValueError("Estratégia de divisão inválida.")
 
-    def inteiro(chave):
+    def inteiro(chave, valor=None):
         baixo, alto = LIMITES[chave]
         try:
-            valor = int(corpo.get(chave))
+            valor = int(corpo.get(chave, valor))
         except (TypeError, ValueError):
             raise ValueError(f"'{chave}' precisa ser um número inteiro.")
         if not baixo <= valor <= alto:
             raise ValueError(f"'{chave}' deve ficar entre {baixo} e {alto}.")
         return valor
 
+    edicao = corpo.get("edicao")
+    if edicao is not None:
+        texto, base = edicao.get("grid") if isinstance(edicao, dict) else None, None
+        if isinstance(edicao, dict):
+            base = edicao.get("base")
+        if (not isinstance(texto, str) or len(texto) > 24 * 24 or not re.fullmatch(r"[0-3]+", texto)
+                or not isinstance(base, list) or len(base) != 2
+                or not all(isinstance(v, int) for v in base)):
+            raise ValueError("Edição da lavoura inválida.")
+        edicao = {"grid": texto, "base": base}
+
     return {"imagem": imagem, "cenario": cenario, "grid": inteiro("grid"),
-            "inspecao": inteiro("inspecao"), "ortools": bool(corpo.get("ortools", False))}
+            "inspecao": inteiro("inspecao"), "ortools": bool(corpo.get("ortools", False)),
+            "robos": inteiro("robos", 1), "estrategia": estrategia, "edicao": edicao}
 
 
 # ------------------------------------------------------------------ servidor --
