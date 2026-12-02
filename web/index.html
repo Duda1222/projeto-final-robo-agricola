@@ -162,6 +162,7 @@
   .tile small { display: block; color: var(--muted); font-size: 12.5px; }
   .tile strong { font-size: 24px; font-variant-numeric: tabular-nums; }
   details.mais { margin-top: 14px; }
+  .btn.baixar { width: 100%; margin-top: 14px; font-weight: 600; }
   details.mais summary { cursor: pointer; font-weight: 600; color: var(--acc); font-size: 14.5px; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
   th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
@@ -713,7 +714,20 @@ function atualizarResultado() {
               : `<div class="tile"><small>Pulverizações</small><strong>${r.pulverizacoes}</strong></div>`}
       <div class="tile"><small>Recargas</small><strong>${r.recargas}</strong></div>
     </div>
-    <details class="mais"><summary>${frota ? "Ver robô a robô" : "Ver ponto a ponto"}</summary>${detalhe}</details>`;
+    <details class="mais"><summary>${frota ? "Ver robô a robô" : "Ver ponto a ponto"}</summary>${detalhe}</details>
+    <button class="btn baixar" id="b-baixar" type="button">⬇ Baixar relatório (.txt)</button>
+    ${window.MODO_COLAB ? `<p class="mini">No Colab o relatório também fica salvo como <b>relatorio_missao.txt</b>, na pasta do projeto (ícone de pasta à esquerda).</p>` : ""}`;
+  $("#b-baixar").addEventListener("click", baixarRelatorio);
+}
+
+// O mesmo relatório que o projeto imprime no terminal, com a configuração da missão no topo.
+function baixarRelatorio() {
+  const nome = (S.sel.imagem === MANUAL ? "mapa_exemplo" : S.sel.imagem.replace(/^enviadas\//, "").replace(/\.[^.]+$/, ""))
+    + (S.modo === "frota" ? `_frota${S.quadros[0].robos.length}` : "") + "_relatorio.txt";
+  const url = URL.createObjectURL(new Blob([S.relatorio], { type: "text/plain;charset=utf-8" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: nome });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 /* ------------------------------------------------------- tela ----------- */
@@ -873,7 +887,7 @@ function carregar(d) {
   cancelarTimer(); S.anim = null; S.buscaAnim = null;
   S.linhas = d.linhas; S.colunas = d.colunas; S.base = d.base; S.tanqueMax = d.tanque_max;
   S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo; S.modo = d.modo; S.divisao = d.divisao;
-  S.limiar = Math.round(d.limiar);
+  S.limiar = Math.round(d.limiar); S.relatorio = d.relatorio_texto || "";
   if (!d.editada) S.sel.edicao = null;
   let grid = null, a = 0, dj = 0;
   S.somaBusca = [];

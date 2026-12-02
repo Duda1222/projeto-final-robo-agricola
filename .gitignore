@@ -11,3 +11,4 @@ saida/
 # Animações geradas na raiz ficam de fora; as de docs/ são versionadas
 /*.gif
 /*.mp4
+relatorio_missao.txt

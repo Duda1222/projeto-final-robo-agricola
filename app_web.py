@@ -20,6 +20,7 @@ requirements.txt. O servidor escuta apenas em 127.0.0.1.
 """
 import argparse
 import base64
+import datetime
 import contextlib
 import heapq
 import io
@@ -354,7 +355,8 @@ def _resumir(robos, ciclos=None, metodo=None):
 def simular(p, foto_embutida=False):
     """Roda uma missão completa e devolve tudo que a página precisa para reproduzi-la."""
     caminho = None
-    with EXECUCAO, contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+    saida = io.StringIO()                       # o mesmo texto que o projeto imprime no terminal
+    with EXECUCAO, contextlib.redirect_stdout(saida), warnings.catch_warnings():
         warnings.simplefilter("ignore")         # plt.show() em backend não interativo só avisa
         try:
             if p["imagem"] == MANUAL:
@@ -392,6 +394,7 @@ def simular(p, foto_embutida=False):
                 frota.operar()
                 fonte, robos = frota, frota.robos
                 resumo = _resumir(robos, frota.ciclos, frota.metodo_divisao)
+                _imprimir_decisoes_frota(robos)
                 divisao = [{"id": r.identificador, "alvos": [_par(a) for a in r.alvos_iniciais]}
                            for r in robos]
         finally:
@@ -411,7 +414,38 @@ def simular(p, foto_embutida=False):
             foto_como_dados(caminho) if foto_embutida else "/img/" + p["imagem"]),
         "quadros": fonte.historico,
         "resumo": resumo,
+        "relatorio_texto": _cabecalho(p, len(alvos)) + saida.getvalue().lstrip("\n"),
     }
+
+
+def _imprimir_decisoes_frota(robos):
+    """O relatório da frota do projeto não detalha a IA por alvo; aqui ele ganha essa tabela."""
+    print("DECISÃO DA IA EM CADA PONTO (frota):")
+    print(f"  {'ROBÔ':<7}{'POSIÇÃO':<12}{'DIAGNÓSTICO':<14}{'CONF.':<9}{'AÇÃO'}")
+    for robo in robos:
+        for a in robo.relatorio_alvos:
+            conf = f"{a['confianca']:.0f}%" if a["confianca"] else "-"
+            print(f"  {robo.identificador:<7}{str(a['posicao']):<12}{a['classe']:<14}{conf:<9}{a['acao']}")
+    print("=" * 78)
+
+
+def _cabecalho(p, n_alvos):
+    """Topo do relatório baixável: com que configuração a missão rodou."""
+    lavoura = "mapa de exemplo 10x10 (manual)" if p["imagem"] == MANUAL else (
+        f"{p['imagem']} (grade {p['grid']}x{p['grid']}, {p['inspecao']} pontos extras de inspeção)")
+    linhas = [
+        "=" * 72,
+        "ROBÔ AGRÍCOLA AUTÔNOMO — RELATÓRIO DA MISSÃO",
+        "=" * 72,
+        f"Gerado em              : {datetime.datetime.now():%d/%m/%Y %H:%M}",
+        f"Lavoura                : {lavoura}" + ("  [editada na página]" if p["edicao"] else ""),
+        f"Pontos suspeitos       : {n_alvos}",
+        f"Robôs                  : {p['robos']}" + (f" (divisão: {p['estrategia']})" if p["robos"] > 1 else ""),
+        f"Cenário da IA          : {p['cenario']}",
+        f"Limiar para pulverizar : {cc.LIMIAR_CONFIANCA_PRAGA:.0f}% de confiança",
+        "",
+    ]
+    return "\n".join(linhas) + "\n"
 
 
 def validar_params(corpo):
@@ -571,8 +605,12 @@ def abrir_no_colab():
         return chamada
 
     output.register_callback("robo.imagens", responder(_listar_para_pagina))
-    output.register_callback("robo.simular", responder(
-        lambda corpo: simular(validar_params(corpo), foto_embutida=True)))
+    def simular_e_salvar(corpo):
+        dados = simular(validar_params(corpo), foto_embutida=True)
+        (RAIZ / "relatorio_missao.txt").write_text(dados["relatorio_texto"], encoding="utf-8")
+        return dados
+
+    output.register_callback("robo.simular", responder(simular_e_salvar))
     output.register_callback("robo.upload", responder(
         lambda nome, b64: {"id": salvar_upload(nome, base64.b64decode(b64))}))
 
