@@ -10,10 +10,16 @@ narra o que está acontecendo e deixa você navegar pela missão.
     python app_web.py              # abre http://127.0.0.1:8765
     python app_web.py --porta 9000 --sem-navegador
 
+No Google Colab (sem servidor; a página conversa direto com o notebook):
+
+    import app_web
+    app_web.abrir_no_colab()
+
 Só usa a biblioteca padrão para o servidor; as dependências são as do
 requirements.txt. O servidor escuta apenas em 127.0.0.1.
 """
 import argparse
+import base64
 import contextlib
 import io
 import json
@@ -27,9 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import matplotlib
-matplotlib.use("Agg")                      # o projeto importa pyplot; aqui nada abre janela
-import matplotlib.pyplot as plt
+import matplotlib.pyplot as plt            # a simulação web não cria figuras; só fecha as que sobrarem
 from PIL import Image
 
 RAIZ = Path(__file__).resolve().parent
@@ -67,6 +71,34 @@ def listar_imagens():
 def nome_seguro(nome):
     base = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(nome).name).strip("._") or "imagem"
     return base[:60]
+
+
+def salvar_upload(nome, dados):
+    """Valida e grava uma imagem enviada pela página. Devolve o id; levanta ValueError se inválida."""
+    if len(dados) > MAX_UPLOAD_BYTES:
+        raise ValueError("Arquivo grande demais (máximo 15 MB).")
+    try:
+        with Image.open(io.BytesIO(dados)) as img:
+            img.verify()
+            formato = (img.format or "").upper()
+    except Exception:
+        raise ValueError("Esse arquivo não é uma imagem válida (use PNG ou JPG).")
+    if formato not in {"PNG", "JPEG"}:
+        raise ValueError("Use uma imagem PNG ou JPG.")
+    nome = Path(nome_seguro(nome)).stem + (".png" if formato == "PNG" else ".jpg")
+    PASTA_UPLOADS.mkdir(parents=True, exist_ok=True)
+    (PASTA_UPLOADS / nome).write_bytes(dados)
+    return f"enviadas/{nome}"
+
+
+def foto_como_dados(caminho, lado_max=560):
+    """Foto reduzida em JPEG embutida na resposta (data URL): no Colab não há servidor de arquivos."""
+    with Image.open(caminho) as img:
+        img = img.convert("RGB")
+        img.thumbnail((lado_max, lado_max))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 # --------------------------------------------------------------- simulação ---
@@ -169,8 +201,9 @@ def _resumir(robo):
     }
 
 
-def simular(p):
+def simular(p, foto_embutida=False):
     """Roda uma missão completa e devolve tudo que a página precisa para reproduzi-la."""
+    caminho = None
     with EXECUCAO, contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
         warnings.simplefilter("ignore")         # plt.show() em backend Agg só avisa
         try:
@@ -204,6 +237,8 @@ def simular(p):
         "total_alvos": len(robo.alvos_iniciais),
         "tanque_max": float(robo.capacidade_tanque_l),
         "foto": None if p["imagem"] == MANUAL else p["imagem"],
+        "foto_url": None if caminho is None else (
+            foto_como_dados(caminho) if foto_embutida else "/img/" + p["imagem"]),
         "quadros": robo.historico,
         "resumo": _resumir(robo),
     }
@@ -315,22 +350,55 @@ class Handler(BaseHTTPRequestHandler):
             self._erro(500, "Erro interno do servidor.")
 
     def _upload(self, consulta, corpo):
-        nome = nome_seguro(consulta.get("nome", ["imagem.png"])[0])
         try:
-            with Image.open(io.BytesIO(corpo)) as img:
-                img.verify()
-                formato = (img.format or "").upper()
-        except Exception:
-            return self._erro(400, "Esse arquivo não é uma imagem válida (use PNG ou JPG).")
-        if formato not in {"PNG", "JPEG"}:
-            return self._erro(400, "Use uma imagem PNG ou JPG.")
-        nome = Path(nome).stem + (".png" if formato == "PNG" else ".jpg")
-        PASTA_UPLOADS.mkdir(parents=True, exist_ok=True)
-        (PASTA_UPLOADS / nome).write_bytes(corpo)
-        self._json({"id": f"enviadas/{nome}"})
+            novo_id = salvar_upload(consulta.get("nome", ["imagem.png"])[0], corpo)
+        except ValueError as exc:
+            return self._erro(400, str(exc))
+        self._json({"id": novo_id})
+
+
+# -------------------------------------------------------------------- Colab --
+def _listar_para_pagina():
+    return {"imagens": [{"id": i, "enviada": i.startswith("enviadas/")} for i in listar_imagens()],
+            "limites": LIMITES}
+
+
+def abrir_no_colab():
+    """
+    Mostra a interface dentro do notebook do Google Colab. Não há servidor:
+    a página chama estas funções Python pelo kernel do Colab
+    (google.colab.kernel.invokeFunction), então trocar de lavoura, mexer nos
+    ajustes e enviar foto funcionam ao vivo, como na versão local.
+    """
+    from google.colab import output
+    from IPython.display import HTML, JSON, display
+
+    def responder(fn):
+        def chamada(*args):
+            try:
+                return JSON(fn(*args))
+            except ValueError as exc:
+                return JSON({"erro": str(exc)})
+            except Exception as exc:
+                traceback.print_exc()
+                return JSON({"erro": f"A simulação falhou ({type(exc).__name__}). "
+                                     "Tente outra foto ou outra resolução."})
+        return chamada
+
+    output.register_callback("robo.imagens", responder(_listar_para_pagina))
+    output.register_callback("robo.simular", responder(
+        lambda corpo: simular(validar_params(corpo), foto_embutida=True)))
+    output.register_callback("robo.upload", responder(
+        lambda nome, b64: {"id": salvar_upload(nome, base64.b64decode(b64))}))
+
+    html = (RAIZ / "web" / "index.html").read_text(encoding="utf-8")
+    html = html.replace("<head>", "<head><script>window.MODO_COLAB = true;</script>", 1)
+    display(HTML(html))
 
 
 def main():
+    import matplotlib
+    matplotlib.use("Agg")                      # servidor: nada pode abrir janela
     ap = argparse.ArgumentParser(description="Interface web do Robô Agrícola Autônomo")
     ap.add_argument("--porta", type=int, default=8765)
     ap.add_argument("--sem-navegador", action="store_true", help="não abrir o navegador sozinho")

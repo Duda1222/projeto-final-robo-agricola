@@ -79,6 +79,8 @@
   /* O mapa nunca passa da altura da janela: título, mapa e controles cabem juntos na tela. */
   .mapa-caixa { position: relative; width: min(100%, max(300px, calc(100vh - 370px))); margin: 0 auto;
                 border-radius: 10px; overflow: hidden; background: #ebd9b8; }
+  /* No Colab a saída da célula cresce com o conteúdo: 100vh viraria um laço, então o tamanho é fixo. */
+  .colab .mapa-caixa { width: min(100%, 540px); }
   .mapa-caixa canvas { display: block; width: 100%; }
   .carregando { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,28,22,.55); color: #fff;
                 font-weight: 600; text-align: center; }
@@ -290,6 +292,7 @@ function aviso(msg) {
   el.hidden = !msg; el.textContent = msg || "";
 }
 async function api(url, opcoes) {
+  if (window.MODO_COLAB) return apiColab(url, opcoes);
   let r;
   try { r = await fetch(url, opcoes); }
   catch { throw new Error("Não consegui falar com o servidor. Ele ainda está rodando?"); }
@@ -298,6 +301,36 @@ async function api(url, opcoes) {
   if (!r.ok) throw new Error((corpo && corpo.erro) || `Erro ${r.status}`);
   return corpo;
 }
+
+// No Colab não há servidor: as mesmas rotas viram funções Python registradas pelo
+// notebook (app_web.abrir_no_colab) e chamadas pelo kernel.
+async function apiColab(url, opcoes = {}) {
+  const kernel = window.google && google.colab && google.colab.kernel;
+  if (!kernel) throw new Error("Esta página precisa rodar dentro do Colab. Execute a célula de novo.");
+  const u = new URL(url, "http://colab.local/");
+  let nome, args;
+  if (u.pathname === "/api/imagens") { nome = "robo.imagens"; args = []; }
+  else if (u.pathname === "/api/simular") { nome = "robo.simular"; args = [JSON.parse(opcoes.body)]; }
+  else if (u.pathname === "/api/upload") {
+    nome = "robo.upload"; args = [u.searchParams.get("nome") || "imagem.png", await emBase64(opcoes.body)];
+  } else throw new Error("Rota desconhecida: " + url);
+  let r;
+  try { r = await kernel.invokeFunction(nome, args, {}); }
+  catch { throw new Error("O notebook não respondeu. Execute de novo a célula da simulação."); }
+  const d = r && r.data && r.data["application/json"];
+  if (!d) throw new Error("O notebook devolveu uma resposta vazia.");
+  if (d.erro) throw new Error(d.erro);
+  return d;
+}
+function emBase64(arquivo) {
+  return new Promise((ok, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result).split(",")[1]);
+    leitor.onerror = () => falha(new Error("Não consegui ler o arquivo."));
+    leitor.readAsDataURL(arquivo);
+  });
+}
+if (window.MODO_COLAB) document.documentElement.classList.add("colab");
 
 /* ----------------------------------------------------- narração --------- */
 function narrar(q) {
@@ -623,7 +656,7 @@ function carregar(d) {
   if (S.foto) {
     const im = new Image();
     im.onload = () => { if (S.fotoImg === im) desenharMapa(); };
-    im.src = "/img/" + encodeURI(S.foto);
+    im.src = d.foto_url || "/img/" + encodeURI(S.foto);
     S.fotoImg = im;
   }
   atualizarVista();
