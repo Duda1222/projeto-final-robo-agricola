@@ -147,11 +147,12 @@ empurra para pulverizar, negativo sempre para preservar.
 
 O jeito mais fácil: abra o notebook
 [`robo_agricola_colab.ipynb`](https://colab.research.google.com/github/Duda1222/projeto-final-robo-agricola/blob/main/robo_agricola_colab.ipynb)
-e use **Ambiente de execução → Executar tudo**. Ele baixa o projeto, roda a
-versão original (matplotlib + relatório final) e, em seguida, abre a interface
-interativa dentro do próprio notebook. Lá não há servidor: a página chama as
-funções Python do notebook pelo kernel do Colab, então ajustes, troca de lavoura
-e envio de foto funcionam ao vivo.
+e use **Ambiente de execução → Executar tudo**. Ele baixa o projeto, abre a
+simulação interativa dentro do próprio notebook e, depois, roda os 4 blocos no
+painel do matplotlib com o relatório final. As duas células rodam o mesmo
+`codigo_completo.py`, então os números batem. Na interativa não há servidor: a
+página chama as funções Python do notebook pelo kernel do Colab, então ajustes,
+troca de lavoura e envio de foto funcionam ao vivo.
 
 Se preferir montar à mão, cole os blocos 1 a 4 em células e execute. O botão de
 upload da imagem aparece sozinho. As bibliotecas opcionais:
