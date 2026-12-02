@@ -1,4 +1,17 @@
 <!doctype html>
+<!--
+  Página da versão interativa do Robô Agrícola.
+
+  Como funciona, resumindo: a página NÃO simula nada sozinha. Ela pede pro
+  Python (robo_agricola_web.py) rodar a missão, recebe de volta uma lista de
+  "quadros" (cada quadro = onde cada robô tá, bateria, tanque, o que a IA
+  decidiu...) e aí só fica desenhando esses quadros um depois do outro, tipo
+  um vídeo que dá pra pausar, voltar e mexer.
+
+  No computador ela fala com o servidorzinho local; no Colab ela fala direto
+  com o notebook (ver apiColab lá embaixo). Tudo num arquivo só: HTML + CSS + JS,
+  sem biblioteca nenhuma.
+-->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -6,6 +19,7 @@
 <title>Robô Agrícola Autônomo</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🚜%3C/text%3E%3C/svg%3E">
 <style>
+  /* cores num lugar só (as variáveis --alguma-coisa); o bloco de baixo troca tudo pro modo escuro */
   :root {
     color-scheme: light dark;
     --bg: #f4f2ec; --card: #ffffff; --ink: #1c2620; --muted: #66746b; --line: #e3dfd3; --track: #e7e3d8;
@@ -51,7 +65,7 @@
   @media (max-width: 520px) { .painel-ajustes { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; } }
   .ajuste { margin-bottom: 16px; }
   .ajuste:last-child { margin-bottom: 0; }
-  .ajuste > label, .ajuste > .rotulo { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; }
+  .ajuste > label { display: flex; justify-content: space-between; font-weight: 600; font-size: 14px; }
   .ajuste output { color: var(--acc); font-variant-numeric: tabular-nums; }
   .ajuste input[type=range] { width: 100%; accent-color: var(--acc); margin: 6px 0 2px; }
   .ajuste select { width: 100%; margin-top: 6px; }
@@ -309,6 +323,7 @@
 
 <script>
 "use strict";
+// atalho pra pegar elemento da página: $("#mapa") em vez de document.querySelector("#mapa")
 const $ = (s) => document.querySelector(s);
 const MANUAL = "manual";
 const COR = { 0: "#ebd9b8", 1: "#40454d", 2: "#47a652", 3: "#e64d26", 4: "#26b3bf", 5: "#8ccc66" };
@@ -335,12 +350,16 @@ const REDUZIR = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const S = {
   sel: { imagem: null, grid: 10, inspecao: 4, cenario: "AUTO", ortools: false, robos: 1, estrategia: "cpsat", edicao: null },
   imagens: [], quadros: [], linhas: 10, colunas: 10, base: [0, 0], tanqueMax: 20, total: 0,
-  modo: "um", divisao: [], limiar: 70, foto: null, fotoImg: null, resumo: null, vista: "mapa", somaBusca: [],
+  modo: "um", limiar: 70, foto: null, fotoImg: null, resumo: null, vista: "mapa", somaBusca: [],
   idx: 0, playing: false, speed: 1, timer: null, anim: null, buscaAnim: null, raf: 0, token: 0,
   editando: null,
 };
 
-/* ------------------------------------------------------------- util ----- */
+/* -------------------------------------------------------------------------
+   UTILIDADES + CONVERSA COM O PYTHON
+   api() é por onde a página pede as coisas pro Python. No computador é um
+   fetch normal pro servidor; no Colab vira apiColab() (logo abaixo).
+------------------------------------------------------------------------- */
 const esc = (t) => { const d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; };
 const igual = (a, b) => a[0] === b[0] && a[1] === b[1];
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -362,8 +381,9 @@ async function api(url, opcoes) {
   return corpo;
 }
 
-// No Colab não há servidor: as mesmas rotas viram funções Python registradas pelo
-// notebook (app_web.abrir_no_colab) e chamadas pelo kernel.
+// No Colab não tem servidor. Então cada "rota" vira uma função Python que o
+// notebook registrou (ver abrir_no_colab no robo_agricola_web.py), e a gente
+// chama ela pelo kernel do Colab. Pra página o resto funciona igualzinho.
 async function apiColab(url, opcoes = {}) {
   const kernel = window.google && google.colab && google.colab.kernel;
   if (!kernel) throw new Error("Esta página precisa rodar dentro do Colab. Execute a célula de novo.");
@@ -392,7 +412,11 @@ function emBase64(arquivo) {
 }
 if (window.MODO_COLAB) document.documentElement.classList.add("colab");
 
-/* ----------------------------------------------------- narração --------- */
+/* -------------------------------------------------------------------------
+   NARRAÇÃO: transforma o quadro atual numa frase que dá pra entender
+   ("Indo até o ponto suspeito", "A IA concluiu: é praga"...).
+   Cada estado da máquina de estados do projeto vira um texto aqui.
+------------------------------------------------------------------------- */
 function narrarBusca(b) {
   const extra = b.dijkstra > b.explorados.length
     ? ` Sem a heurística, o Dijkstra examinaria ${b.dijkstra}.` : "";
@@ -438,6 +462,7 @@ function narrarUm(q) {
   }
 }
 
+// na frota a manchete conta o evento mais importante do momento (A*, pulverização, decisão...)
 function narrarFrota(q) {
   const n = q.robos.length, frota = { nome: `Frota · ${n} robôs`, cor: "#5d4037" };
   if (S.idx === 0) {
@@ -467,9 +492,15 @@ function narrarFrota(q) {
   return [frota, `${n} robôs trabalhando ao mesmo tempo`, ativos];
 }
 
-/* ------------------------------------------------------- mapa ----------- */
+/* -------------------------------------------------------------------------
+   DESENHO DO MAPA (num <canvas>)
+   Ordem do desenho, de baixo pra cima: terreno (ou a foto) -> grade ->
+   busca do A* -> trajeto de cada robô -> marcas dos alvos -> base -> robôs.
+   Cada célula do grid é um quadradinho de lado "c" pixels.
+------------------------------------------------------------------------- */
 const cv = $("#mapa");
 
+// onde desenhar o robô i: no meio da animação ele tá entre duas células
 function posRobo(q, i) {                      // posição do robô i, interpolada durante a animação
   const fim = q.robos[i].pos;
   if (!S.anim || !S.anim.de[i]) return fim;
@@ -482,6 +513,7 @@ function progressoBusca() {
   return Math.min(1, (performance.now() - S.buscaAnim.t0) / S.buscaAnim.dur);
 }
 
+// redesenha o mapa inteiro do quadro atual (ou do editor, se estiver editando)
 function desenharMapa() {
   const R = S.linhas, C = S.colunas;
   const caixa = $("#caixa");
@@ -617,7 +649,10 @@ function loopAnim() {
   if (S.anim || S.buscaAnim) S.raf = requestAnimationFrame(loopAnim);
 }
 
-/* ------------------------------------------------- painéis laterais ------ */
+/* -------------------------------------------------------------------------
+   CARTÕES DA DIREITA: situação do robô (ou da frota), o que a IA decidiu
+   (com as barras do SHAP), A* x Dijkstra, resultado e registro técnico.
+------------------------------------------------------------------------- */
 function corBateria(p) { return p < 25 ? "#e53935" : p < 50 ? "#f9a825" : "#43a047"; }
 const pct = (v, max) => Math.max(0, Math.min(100, max ? v / max * 100 : 0));
 
@@ -670,6 +705,7 @@ function atualizarLateral(q) {
   atualizarResultado();
 }
 
+// monta o cartão da IA: veredito + uma barra por medida (SHAP). Barra pra direita = puxou pra praga.
 function htmlDecisao(d) {
   const tipo = { PRAGA: ["praga", "Praga", ""], SUSPEITA: ["suspeita", "Suspeita", ` · precisa de ${S.limiar}% para pulverizar`],
                  "SAUDÁVEL": ["saudavel", "Saudável", ""] }[d.classe] || ["saudavel", d.classe, ""];
@@ -720,7 +756,8 @@ function atualizarResultado() {
   $("#b-baixar").addEventListener("click", baixarRelatorio);
 }
 
-// O mesmo relatório que o projeto imprime no terminal, com a configuração da missão no topo.
+// botão "Baixar relatório": é o mesmo texto que o projeto imprime no terminal,
+// com a configuração da missão em cima. Cria um arquivo na hora e baixa.
 function baixarRelatorio() {
   const nome = (S.sel.imagem === MANUAL ? "mapa_exemplo" : S.sel.imagem.replace(/^enviadas\//, "").replace(/\.[^.]+$/, ""))
     + (S.modo === "frota" ? `_frota${S.quadros[0].robos.length}` : "") + "_relatorio.txt";
@@ -730,7 +767,11 @@ function baixarRelatorio() {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/* ------------------------------------------------------- tela ----------- */
+/* -------------------------------------------------------------------------
+   ATUALIZAR A TELA: ir(n) pula pro quadro n e redesenha tudo.
+   Quando é um passo normal da reprodução, anima o robô andando de uma
+   célula pra outra (fica suave em vez de "teleportar").
+------------------------------------------------------------------------- */
 function atualizarTudo() {
   if (S.editando) return desenharEdicao();
   const q = S.quadros[S.idx]; if (!q) return;
@@ -770,7 +811,11 @@ function ir(n, { animar: comAnimacao = false } = {}) {
   if (S.anim || S.buscaAnim) animar();
 }
 
-/* ------------------------------------------------------ reprodução ------- */
+/* -------------------------------------------------------------------------
+   PLAY / PAUSA. Cada quadro fica na tela o tempo de "pausa" que o projeto
+   original usava (0,3 s andando, ~1 s analisando a planta...), então o ritmo
+   é o mesmo da animação do matplotlib. O seletor de velocidade só multiplica.
+------------------------------------------------------------------------- */
 function cancelarTimer() { clearTimeout(S.timer); S.timer = null; }
 function agendar() {
   cancelarTimer();
@@ -811,7 +856,9 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "End" && !noSlider) { e.preventDefault(); pausarEIr(S.quadros.length - 1); }
 });
 
-/* ------------------------------------------------- vista mapa/foto ------- */
+/* -------------------------------------------------------------------------
+   MAPA x FOTO AÉREA + LEGENDA
+------------------------------------------------------------------------- */
 // Na vista "Foto aérea" o mapa é desenhado sobre a foto: o robô anda pela imagem real,
 // e as linhas da grade mostram como ele a divide em células.
 function atualizarTopoMapa() {
@@ -837,7 +884,11 @@ function desenharLegenda() {
     + item("rgba(92,107,192,.5)", "Busca do A*") + item("#fff", "Rota escolhida", "border:2px dashed #555;height:6px;width:18px;border-radius:0");
 }
 
-/* ------------------------------------------------------- editor --------- */
+/* -------------------------------------------------------------------------
+   EDITOR DA LAVOURA ("Editar lavoura")
+   Pega o mapa do começo da missão, deixa pintar célula por célula com o
+   mouse, e no "Rodar missão" manda o mapa pintado (como texto) pro Python.
+------------------------------------------------------------------------- */
 function entrarEdicao() {
   if (!S.quadros.length) return;
   definirPlay(false);
@@ -862,6 +913,7 @@ $("#ferramentas").addEventListener("click", (e) => {
   S.editando.ferramenta = b.dataset.v;
   document.querySelectorAll("#ferramentas button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
 });
+// pinta a célula embaixo do mouse com a ferramenta escolhida (a base não pode ir em cima de pedra/praga)
 function pintar(e) {
   const ed = S.editando; if (!ed) return;
   const r0 = cv.getBoundingClientRect(), c = r0.width / S.colunas;
@@ -882,11 +934,15 @@ $("#b-rodar-edicao").addEventListener("click", () => {
 });
 $("#b-desfazer").addEventListener("click", () => { S.sel.edicao = null; simular(); });
 
-/* ----------------------------------------------- carregar missão --------- */
+/* -------------------------------------------------------------------------
+   PEDIR UMA MISSÃO PRO PYTHON E CARREGAR O RESULTADO
+   simular() manda os ajustes; carregar() recebe os quadros e já dá play.
+   O "token" é pra ignorar resposta velha se a pessoa mudar algo rápido.
+------------------------------------------------------------------------- */
 function carregar(d) {
   cancelarTimer(); S.anim = null; S.buscaAnim = null;
   S.linhas = d.linhas; S.colunas = d.colunas; S.base = d.base; S.tanqueMax = d.tanque_max;
-  S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo; S.modo = d.modo; S.divisao = d.divisao;
+  S.total = d.total_alvos; S.foto = d.foto; S.resumo = d.resumo; S.modo = d.modo;
   S.limiar = Math.round(d.limiar); S.relatorio = d.relatorio_texto || "";
   if (!d.editada) S.sel.edicao = null;
   let grid = null, a = 0, dj = 0;
@@ -926,7 +982,10 @@ async function simular() {
 }
 const simularDepois = debounce(simular, 350);
 
-/* ---------------------------------------------------- ajustes/lavoura ---- */
+/* -------------------------------------------------------------------------
+   CONTROLES DO TOPO: lavoura, quantos robôs, ajustes. Qualquer mudança
+   já roda a missão de novo (leva ~2 s).
+------------------------------------------------------------------------- */
 function refletirAjustes() {
   const manual = S.sel.imagem === MANUAL;
   $("#grid").value = S.sel.grid; $("#grid-v").textContent = `${S.sel.grid} × ${S.sel.grid}`;
@@ -967,7 +1026,9 @@ $("#robos").addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => { const d = $("#ajustes"); if (d.open && !d.contains(e.target)) d.open = false; });
 
-/* -------------------------------------------------------- upload -------- */
+/* -------------------------------------------------------------------------
+   ENVIAR FOTO (pelo botão ou arrastando a imagem pra página)
+------------------------------------------------------------------------- */
 async function enviar(arquivo) {
   if (!arquivo) return;
   if (arquivo.size > 15 * 1024 * 1024) return aviso("A imagem passa de 15 MB.");
@@ -985,12 +1046,14 @@ $("#arquivo").addEventListener("change", (e) => { enviar(e.target.files[0]); e.t
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => { e.preventDefault(); enviar(e.dataTransfer.files[0]); });
 
-/* ---------------------------------------------------------- início ------ */
+/* -------------------------------------------------------------------------
+   COMEÇO: carrega a lista de lavouras e já roda a primeira missão.
+------------------------------------------------------------------------- */
 (async function iniciar() {
   desenharLegenda();
   try {
     await carregarImagens();
-    if (S.imagens.some(i => i.id === "lavoura_1.png")) S.sel.imagem = "lavoura_1.png";
+    if (S.imagens.some(i => i.id === "lavoura_exemplo_1.png")) S.sel.imagem = "lavoura_exemplo_1.png";
     refletirAjustes();
     await simular();
   } catch (e) { aviso(e.message); }

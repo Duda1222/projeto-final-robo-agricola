@@ -1,40 +1,47 @@
 # ==============================================================================
-# PROJETO FINAL — ROBÔ AGRÍCOLA AUTÔNOMO
-# Expansão do blueprint: Estado de RECARGA + MÚLTIPLAS DETECÇÕES
+# PROJETO FINAL — ROBÔ AGRÍCOLA AUTÔNOMO (spot spraying com IA)
+# Tópicos — Ciência da Computação — Universidade Federal de Jataí (UFJ)
 # ------------------------------------------------------------------------------
-# Universidade Federal de Jataí — Bacharelado em Ciência da Computação
-# Base: arquitetura de 4 blocos (Dados/ML, Máquina de Estados, Chassi, Simulação)
+# o que esse arquivo faz, resumindo:
+#   o robô recebe uma foto aérea da lavoura, transforma ela num mapa de
+#   células, vai até cada ponto suspeito pelo caminho mais curto (A*), usa a
+#   IA (Random Forest) pra decidir se é praga ou planta saudável, e só
+#   pulveriza se a IA tiver certeza. no meio disso ele controla a bateria e o
+#   tanque, e volta pra base recarregar quando precisa.
 #
-# O QUE FOI EXPANDIDO EM RELAÇÃO AO CÓDIGO-BASE:
-#   1. MÚLTIPLAS DETECÇÕES .. a visão computacional agora encontra VÁRIOS alvos
-#      na mesma imagem (clusterização das manchas vermelhas + pontos de inspeção
-#      escolhidos pelo índice de vigor da vegetação). O robô atende todos eles
-#      numa única missão, escolhendo sempre o próximo alvo mais barato (A*).
-#   2. ESTADO DE RECARGA .. novo estado concreto 'Recarregando' na FSM. O robô
-#      estima o custo energético ANTES de partir; se não couber na bateria, ele
-#      volta à base, recarrega 100% e reabastece o tanque antes de seguir.
-#   3. SENSORES DERIVADOS DA IMAGEM .. a leitura que alimenta o Random Forest
-#      deixa de ser um vetor fixo e passa a ser calculada a partir dos pixels
-#      do próprio alvo (índice ExG - Excess Green, usado em agricultura de
-#      precisão). Assim a IA decide PULVERIZAR/PRESERVAR alvo a alvo.
-#   4. VISÃO MAIS ROBUSTA .. a segmentação testa vegetação ANTES de escuridão
-#      (lavoura escura deixou de virar "pedra"), usa limiar adaptativo ao brilho
-#      da foto e analisa a textura interna de cada célula para achar obstáculos
-#      menores que a célula.
-#   5. BASE COM COBERTURA GARANTIDA .. o Ponto A deixa de ser "o lugar mais
-#      longe do alvo" e passa a ser escolhido medindo, com o próprio A*, se
-#      todo alvo cabe numa carga de bateria.
+# tá dividido nos 4 blocos que a gente viu na matéria:
+#   BLOCO 1 -> dados de treino e a IA (pandas + scikit-learn)
+#   BLOCO 2 -> a máquina de estados (padrão State: cada estado é uma classe)
+#   BLOCO 3 -> o robô em si: física da bateria/peso, A*, planejamento, telemetria
+#   BLOCO 4 -> visão computacional (foto -> mapa) e o "main" que roda a missão
 #
-# LIMITE CONHECIDO DA RESOLUÇÃO:
-#   num grid 10x10 cada célula cobre ~1/100 da foto, então carreadores estreitos
-#   e pedras pequenas somem na média dos pixels. Aumentar TAMANHO_GRID (14, 16,
-#   20) recupera esses detalhes ao custo de rotas mais longas e mais recargas.
+# o que a gente acrescentou em cima do código-base:
+#   1. vários alvos na mesma foto: as manchas vermelhas viram alvos (agrupadas,
+#      uma mancha = um alvo só) + uns pontos de lavoura mais "fraca" pra
+#      inspecionar. o robô atende todos numa missão só.
+#   2. estado de RECARGA: antes de sair o robô calcula se a bateria dá pra ir,
+#      agir e voltar. se não der, volta pra base, recarrega e enche o tanque.
+#   3. os "sensores" saem da própria foto (índice ExG, de agricultura de
+#      precisão), então cada alvo tem a sua leitura e a IA decide alvo a alvo.
+#   4. visão mais esperta: testa vegetação antes de "escuro = pedra" (senão
+#      foto escura vira tudo pedra) e olha a textura dentro da célula pra achar
+#      pedra pequena.
+#   5. a base é posicionada testando com o próprio A* se todo alvo cabe numa carga.
+#   6. limiar de confiança: só pulveriza com >= 70% de certeza da IA. abaixo
+#      disso fica como "suspeita" e o robô não gasta defensivo.
+#
+# pra rodar: python robo_agricola.py   (deixa a lavoura_exemplo_1.png na mesma pasta)
+# obs: num mapa 10x10 cada célula é ~1% da foto, então caminho estreito e pedra
+# pequena podem sumir na média. dá pra aumentar TAMANHO_GRID lá no final.
 # ==============================================================================
 
 
 # ==============================================================================
 # BLOCO 1: PREPARAÇÃO DE DADOS E IMPORTAÇÕES
 # ==============================================================================
+# aqui ficam os imports e o dataset que a IA usa pra aprender. as bibliotecas
+# opcionais (shap, scikit-image, ortools, imageio) têm try/except: se não tiver
+# instalada o projeto roda igual, só sem aquele recurso.
 import io                             # Permite ler textos em memória como se fossem arquivos reais (simula a leitura do CSV)
 import time                           # Controla pausas na execução (dá o ritmo passo a passo da animação em tempo real)
 import heapq                          # Cria a Fila de Prioridade (Min-Heap), essencial para o A* escolher sempre o menor f(n)
@@ -117,6 +124,12 @@ def carregar_dados_treinamento():
 # ==============================================================================
 # BLOCO 2: MÁQUINA DE ESTADOS (STATE PATTERN - ORIENTAÇÃO A OBJETOS)
 # ==============================================================================
+# cada estado do robô é uma classe com um método executar(robo). o robô só
+# chama self.estado_atual.executar(self) num laço, e cada estado decide pra
+# qual estado ir depois. assim não precisa de um if/else gigante.
+#   SelecionandoAlvo -> IndoParaAlvo -> AnalisandoPlanta -> (Pulverizando) ->
+#   SelecionandoAlvo ... e quando precisa: RetornandoBase -> Recarregando.
+#   FalhaCritica pode acontecer em qualquer um (acabou bateria ou sem caminho).
 class EstadoMissao(ABC):
     """Interface (Contrato): todo estado concreto deve implementar 'executar'."""
 
@@ -384,6 +397,11 @@ class FalhaCritica(EstadoMissao):
 # ==============================================================================
 # BLOCO 3: O CONTEXTO (ROBÔ AUTÔNOMO + FÍSICA + A* + VISUALIZAÇÃO TEMPO REAL)
 # ==============================================================================
+# o robô em si (no padrão State ele é o "contexto"). guarda bateria, tanque,
+# posição, faz as contas de consumo (quanto mais pesado, mais gasta), calcula
+# rota com A* e desenha o mapa + painel de telemetria no matplotlib.
+# a física, resumindo: consumo por bloco = 1.5 + litros_no_tanque * 0.05
+#   (tanque cheio 20 L = 2,50%/bloco; vazio = 1,50%/bloco), bomba = 15%.
 # Constantes físicas do projeto, em um só lugar: a classe do robô E o
 # posicionamento automático da Base (Bloco 4) leem daqui, para que o
 # planejamento nunca fique dessincronizado da física real da simulação.
@@ -541,7 +559,7 @@ def planejar_ordem_alvos(grid, base, alvos, usar_ortools=False, limite_segundos=
     nos dois. Deixe USAR_ORTOOLS=True para reproduzir a comparação.
 
     Onde o OR-Tools REALMENTE ganha aqui é na frota: dividir os alvos entre
-    vários robôs é um VRP de verdade, com ganho real (ver frota_multi_robo.py).
+    vários robôs é um VRP de verdade, com ganho real (ver robo_agricola_frota.py).
     """
     if not alvos:
         return [], "vazio", 0, 0
@@ -946,7 +964,7 @@ class RoboAgricolaAutonomo:
 
     # --- Locomoção e Controle Energético (execução em passos atômicos) ---
     # A navegação foi quebrada em passos para que VÁRIOS robôs possam ser
-    # intercalados pelo mesmo laço (ver frota_multi_robo.py). Um laço interno
+    # intercalados pelo mesmo laço (ver robo_agricola_frota.py). Um laço interno
     # bloqueante andaria a rota inteira de um robô antes do próximo se mexer.
     def iniciar_navegacao(self, rota, fase="IDA"):
         """Arma uma rota para ser percorrida um bloco por chamada."""
@@ -1002,23 +1020,6 @@ class RoboAgricolaAutonomo:
             self.energia_gasta_volta += gasto_passo
 
         return 'chegou' if self.indice_rota >= len(self.rota_em_curso) else 'andando'
-
-    def navegar_rota(self, rota, fase="IDA"):
-        """
-        Percorre a rota inteira de uma vez. Mantido para compatibilidade com
-        o código-base; a máquina de estados usa os passos atômicos acima.
-        """
-        self.iniciar_navegacao(rota, fase)
-        while True:
-            resultado = self.avancar_um_passo()
-            if resultado == 'falhou':
-                self.encerrar_navegacao()
-                self.mudar_estado(FalhaCritica())
-                return False
-            self.desenhar(pausa=0.30)
-            if resultado == 'chegou':
-                self.encerrar_navegacao()
-                return True
 
     def desenhar(self, pausa=0.30):
         """Só desenha se este robô for dono da figura (fora de uma frota)."""
@@ -1345,6 +1346,9 @@ class RoboAgricolaAutonomo:
 # ==============================================================================
 # BLOCO 4: VISÃO COMPUTACIONAL (IMAGEM -> GRID) + EXECUÇÃO DA MISSÃO
 # ==============================================================================
+# pega a foto e transforma num grid: cada célula vira livre, pedra, lavoura
+# ou alvo pela cor. depois escolhe onde fica a base e lá embaixo (no main)
+# junta tudo e roda a missão.
 from PIL import Image
 
 # scikit-image: segmentação em superpixels (SLIC). Também é opcional — sem ela
@@ -1415,7 +1419,7 @@ def detectar_obstaculos_slic(img_rgb, tamanho_grid, limiar_escuro,
     return celulas, segmentos.max()
 
 
-def obter_caminho_imagem(caminho_local_padrao="lavoura_1.png"):
+def obter_caminho_imagem(caminho_local_padrao="lavoura_exemplo_1.png"):
     """
     Se estiver no Google Colab, abre o botão de upload para subir a imagem.
     Se estiver rodando localmente (VS Code/PyCharm), usa o caminho do arquivo local.
@@ -1760,10 +1764,12 @@ def imagem_para_grid(caminho_imagem, tamanho_grid=10, n_pontos_inspecao=4,
 # ==============================================================================
 # EXECUÇÃO PRINCIPAL DA MISSÃO
 # ==============================================================================
+# é aqui que começa quando roda o arquivo. dá pra mudar tudo no painel de
+# configuração logo abaixo (qual foto, tamanho do mapa, cenário de teste...).
 if __name__ == "__main__":
     # ------------------------- PAINEL DE CONFIGURAÇÃO -------------------------
     USAR_IMAGEM = True                      # True = visão computacional | False = mapa manual
-    CAMINHO_IMAGEM_LOCAL = "lavoura_1.png"  # Usado apenas se rodar fora do Colab
+    CAMINHO_IMAGEM_LOCAL = "lavoura_exemplo_1.png"  # Usado apenas se rodar fora do Colab
     TAMANHO_GRID = 10                       # 10x10 mantém boa leitura e autonomia de bateria
     N_PONTOS_INSPECAO = 4                   # Alvos extras escolhidos pelo índice de vigor
     CENARIO_TESTE = "AUTO"                  # "AUTO" (sensores da imagem) | "PRAGA" | "SAUDAVEL"

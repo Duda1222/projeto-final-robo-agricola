@@ -1,45 +1,44 @@
 # ==============================================================================
-# EXTENSÃO: FROTA DE ROBÔS COOPERANDO NA MESMA LAVOURA
+# EXTENSÃO: FROTA DE ROBÔS NA MESMA LAVOURA
+# Tópicos — Ciência da Computação — Universidade Federal de Jataí (UFJ)
 # ------------------------------------------------------------------------------
-# Universidade Federal de Jataí — Bacharelado em Ciência da Computação
+# o robo_agricola.py simula UM robô. aqui são vários robôs dividindo a mesma
+# lavoura. cada robô continua sendo o robô completo do projeto (mesma máquina
+# de estados, bateria e tanque próprios); essa parte só cuida de três coisas
+# novas que aparecem quando tem mais de um:
 #
-# O arquivo codigo_completo.py simula UM robô. Aqui vários robôs dividem a
-# mesma lavoura, com três problemas novos para resolver:
+#   1. QUEM VAI EM QUAL ALVO. a missão só acaba quando o ÚLTIMO robô volta,
+#      então o importante é dividir a carga por igual, não somar menos
+#      distância. quem resolve é o CP-SAT do OR-Tools. como o tanque tem uma
+#      dose só e toda pulverização obriga a voltar pra base, cada alvo custa
+#      mais ou menos 2 x a distância até ele, então é um problema de dividir
+#      tarefas (escalonamento), não de rota. comparando os três jeitos que
+#      estão aqui (grid 14, 13 alvos, 3 robôs):
 #
-#   1. QUEM ATENDE O QUÊ. Aqui o OR-Tools finalmente ganha — mas não com o
-#      solver de roteamento, e sim com o CP-SAT. O objetivo não é somar menos
-#      distância: é equilibrar, porque a missão só acaba quando o ÚLTIMO robô
-#      volta. Como o tanque tem uma dose e toda pulverização obriga a voltar à
-#      base, atender um alvo custa ~2 x d(base, alvo) seja qual for a ordem —
-#      então o problema é de escalonamento, não de rota. Os três repartidores
-#      estão implementados e podem ser comparados (ver ESTRATEGIA no final):
+#          jeito de dividir             ciclos até acabar   distância somada
+#          OR-Tools CP-SAT (padrão)            96                  170
+#          guloso equilibrado                 109                  190
+#          OR-Tools VRP (roteamento)          129                  162
 #
-#        grid 14, 13 alvos, 3 robôs      ciclos   distância somada
-#          OR-Tools CP-SAT (padrão)          96        170
-#          guloso equilibrado               109        190
-#          OR-Tools VRP (roteamento)        129        162
+#      o VRP anda menos no total mas demora mais: ele joga muitos alvos num
+#      robô só pra encurtar os trajetos.
 #
-#      O VRP faz a menor distância somada e ainda assim é o mais lento: ele
-#      concentra alvos em poucos robôs para encurtar os tours.
+#   2. TODO MUNDO ANDANDO JUNTO. a navegação do robô já é em passos (um bloco
+#      por vez), então a cada ciclo cada robô dá um passo. sem thread, sem
+#      async, e dá o mesmo resultado toda vez.
 #
-#   2. EXECUÇÃO INTERCALADA. Os robôs precisam andar "ao mesmo tempo". Como a
-#      navegação foi quebrada em passos atômicos no Bloco 3, basta chamar um
-#      passo de cada robô por ciclo — sem threads, sem async, determinístico
-#      e fácil de depurar.
+#   3. NÃO TROMBAR. dois robôs não podem ficar na mesma célula: quem chega
+#      depois espera. tem uma "válvula" pra não travarem um esperando o outro
+#      (explicado no bloco_ocupado).
 #
-#   3. NÃO TROMBAR. Dois robôs não podem ocupar o mesmo bloco. A regra é
-#      simples (quem chega depois espera) com uma válvula de escape contra
-#      travamento mútuo, explicada em bloco_ocupado().
-#
-# COMO RODAR:
-#   python frota_multi_robo.py
+# pra rodar: python robo_agricola_frota.py
 # ==============================================================================
 
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
 
-from codigo_completo import (
+from robo_agricola import (
     EM_NOTEBOOK, VELOCIDADE_ANIMACAO, ORTOOLS_DISPONIVEL,
     RoboAgricolaAutonomo,
     carregar_dados_treinamento, imagem_para_grid,
@@ -502,7 +501,7 @@ class FrotaAgricola:
 # ==============================================================================
 if __name__ == "__main__":
     # ------------------------- PAINEL DE CONFIGURAÇÃO -------------------------
-    CAMINHO_IMAGEM = "lavoura_1.png"
+    CAMINHO_IMAGEM = "lavoura_exemplo_1.png"
     TAMANHO_GRID = 12            # um pouco maior: mais espaço para a frota
     N_PONTOS_INSPECAO = 8        # mais alvos, para a divisão fazer diferença
     N_ROBOS = 3

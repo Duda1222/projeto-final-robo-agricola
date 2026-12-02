@@ -133,7 +133,7 @@ menos 70 % de probabilidade (`LIMIAR_CONFIANCA_PRAGA`). Isso cria três desfecho
 | Praga | 50–70 % | **Suspeita**: registra e preserva, sem acionar a bomba |
 | Saudável | — | Preserva |
 
-Para ver a suspeita na prática: `lavoura_2.png`, grade 8×8, 4 pontos de
+Para ver a suspeita na prática: `lavoura_exemplo_2.png`, grade 8×8, 4 pontos de
 inspeção — dois alvos ficam em 57 % e 52 %.
 
 ## Explicabilidade (SHAP)
@@ -177,15 +177,15 @@ upload da imagem aparece sozinho. As bibliotecas opcionais:
 
 ```bash
 pip install -r requirements.txt
-python codigo_completo.py
+python robo_agricola.py
 ```
 
-Deixe `lavoura_1.png` na mesma pasta. O painel de configuração fica no final do
+Deixe `lavoura_exemplo_1.png` na mesma pasta. O painel de configuração fica no final do
 arquivo:
 
 ```python
 USAR_IMAGEM = True            # False usa o mapa 10x10 digitado à mão
-CAMINHO_IMAGEM_LOCAL = "lavoura_1.png"
+CAMINHO_IMAGEM_LOCAL = "lavoura_exemplo_1.png"
 TAMANHO_GRID = 10             # 14 ou 16 revelam mais detalhes do terreno
 N_PONTOS_INSPECAO = 4         # alvos extras escolhidos pelo índice de vigor
 CENARIO_TESTE = "AUTO"        # "AUTO" | "PRAGA" | "SAUDAVEL"
@@ -197,10 +197,10 @@ rápido, `0` para rodar sem pausas.
 ### Interface web interativa
 
 ```bash
-python app_web.py          # abre http://127.0.0.1:8765
+python robo_agricola_web.py          # abre http://127.0.0.1:8765
 ```
 
-Roda a mesma simulação do `codigo_completo.py` (que não é alterado), mas numa
+Roda a mesma simulação do `robo_agricola.py` (que não é alterado), mas numa
 página que **narra a missão em linguagem simples** ("Indo até o ponto suspeito",
 "A IA concluiu: é praga"…), com um mapa limpo, os medidores de bateria e tanque,
 e um cartão que mostra o que a IA decidiu e quais sensores pesaram (SHAP). No
@@ -216,7 +216,7 @@ O botão "Foto aérea" mostra o robô andando sobre a imagem original.
 
 Três recursos mostram os algoritmos funcionando:
 
-- **Frota (Robôs: 1 a 4)** — roda a `FrotaAgricola` do `frota_multi_robo.py`: os
+- **Frota (Robôs: 1 a 4)** — roda a `FrotaAgricola` do `robo_agricola_frota.py`: os
   pontos são divididos pelo CP-SAT (ou guloso/VRP, em Ajustes), cada robô aparece
   com sua cor e o resultado mostra os ciclos até o último robô voltar.
 - **A\* pensando** — no começo de cada trajeto o mapa anima as células que o A\*
@@ -239,10 +239,13 @@ não abre o navegador sozinho.
 
 | Arquivo | Conteúdo |
 |---|---|
-| `codigo_completo.py` | Projeto inteiro, os 4 blocos — **comece por aqui** |
-| `frota_multi_robo.py` | Extensão: vários robôs cooperando na mesma lavoura |
-| `bloco_4_com_importacao_de_imagem.py` | Bloco 4 isolado, para substituir no arquivo principal |
-| `lavoura_1.png`, `lavoura_2.png` | Imagens de exemplo |
+| `robo_agricola.py` | Projeto inteiro, os 4 blocos — **comece por aqui** |
+| `robo_agricola_frota.py` | Extensão: vários robôs cooperando na mesma lavoura |
+| `robo_agricola_web.py` | Versão interativa: servidor local e modo Colab (não muda a simulação) |
+| `web/pagina_da_simulacao.html` | A página da versão interativa (mapa, narração, editor) |
+| `robo_agricola_colab.ipynb` | Notebook de uma célula que abre a versão interativa no Colab |
+| `lavoura_exemplo_1.png`, `lavoura_exemplo_2.png` | Imagens de exemplo |
+| `docs/` | Imagens usadas neste README |
 
 ## Resultados
 
@@ -278,12 +281,12 @@ mapa, ao custo de rotas mais longas e mais recargas.
 
 ## Frota de múltiplos robôs
 
-`frota_multi_robo.py` põe vários robôs na mesma lavoura, compartilhando o mapa.
+`robo_agricola_frota.py` põe vários robôs na mesma lavoura, compartilhando o mapa.
 
 ![Telemetria da frota](docs/painel-frota.png)
 
 ```bash
-python frota_multi_robo.py
+python robo_agricola_frota.py
 ```
 
 Três problemas novos aparecem:
