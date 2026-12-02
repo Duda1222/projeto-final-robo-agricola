@@ -80,13 +80,11 @@
   .mapa-caixa { position: relative; width: min(100%, max(300px, calc(100vh - 370px))); margin: 0 auto;
                 border-radius: 10px; overflow: hidden; background: #ebd9b8; }
   .mapa-caixa canvas { display: block; width: 100%; }
-  .mapa-caixa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #111; }
   .carregando { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,28,22,.55); color: #fff;
                 font-weight: 600; text-align: center; }
   .legenda { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 14px; color: var(--ink); }
   .legenda span { display: inline-flex; align-items: center; gap: 8px; }
   .legenda i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
-  .nota-foto { margin: 10px auto 0; font-size: 14px; color: var(--muted); max-width: 60ch; }
 
   /* ---------- player ---------- */
   .player { display: flex; align-items: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
@@ -207,10 +205,8 @@
       </div>
       <div class="mapa-caixa" id="caixa">
         <canvas id="mapa" role="img" aria-label="Mapa da lavoura com o robô"></canvas>
-        <img id="foto" alt="Foto aérea da lavoura" hidden>
         <div class="carregando" id="carregando" hidden>Calculando a missão…</div>
       </div>
-      <p class="nota-foto" id="nota-foto" hidden></p>
 
       <div class="player">
         <button class="btn passo" id="b-ant" type="button" aria-label="Passo anterior" title="Passo anterior (←)">‹</button>
@@ -362,12 +358,15 @@ function desenharMapa() {
   const c = W / C, cx = (col) => (col + 0.5) * c, cy = (lin) => (lin + 0.5) * c;
   const grid = q.gridAtual;
 
-  // terreno
-  for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
+  // terreno: células coloridas, ou a foto aérea como fundo (a foto é esticada para o quadrado
+  // do mapa, do mesmo jeito que o robô a divide em células, então as duas vistas se alinham)
+  const foto = S.vista === "foto" && S.fotoImg && S.fotoImg.complete && S.fotoImg.naturalWidth > 0;
+  if (foto) g.drawImage(S.fotoImg, 0, 0, W, H);
+  else for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
     g.fillStyle = COR[grid[r * C + k]] || "#fff";
     g.fillRect(k * c, r * c, c + 0.6, c + 0.6);
   }
-  g.strokeStyle = "rgba(255,255,255,.30)"; g.lineWidth = 1; g.beginPath();
+  g.strokeStyle = foto ? "rgba(255,255,255,.5)" : "rgba(255,255,255,.30)"; g.lineWidth = 1; g.beginPath();
   for (let i = 1; i < C; i++) { g.moveTo(i * c, 0); g.lineTo(i * c, H); }
   for (let i = 1; i < R; i++) { g.moveTo(0, i * c); g.lineTo(W, i * c); }
   g.stroke();
@@ -392,6 +391,10 @@ function desenharMapa() {
   g.textAlign = "center"; g.textBaseline = "middle";
   for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) {
     const v = grid[r * C + k];
+    if (foto && v >= "3") {                  // sobre a foto, pinta a célula para o estado dela ficar claro
+      g.fillStyle = { 3: "rgba(230,77,38,.50)", 4: "rgba(38,179,191,.70)", 5: "rgba(140,204,102,.70)" }[v];
+      g.fillRect(k * c, r * c, c, c);
+    }
     if (v === "3") {
       g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, c * 0.07);
       g.beginPath(); g.arc(cx(k), cy(r), c * 0.24, 0, 7); g.stroke();
@@ -409,7 +412,9 @@ function desenharMapa() {
 
   // base
   const bx = S.base[1] * c, by = S.base[0] * c, m = c * 0.1;
-  g.fillStyle = "#0d47a1"; g.beginPath(); g.roundRect(bx + m, by + m, c - 2 * m, c - 2 * m, c * 0.18); g.fill();
+  g.fillStyle = "#0d47a1"; g.beginPath();
+  (g.roundRect || g.rect).call(g, bx + m, by + m, c - 2 * m, c - 2 * m, c * 0.18);   // navegadores antigos: quadrado simples
+  g.fill();
   g.fillStyle = "#fff"; g.font = `800 ${c * 0.5}px system-ui, sans-serif`; g.fillText("B", cx(S.base[1]), cy(S.base[0]) + c * 0.03);
 
   // robô, com um halo que mostra o que ele está fazendo
@@ -584,16 +589,14 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ------------------------------------------------- vista mapa/foto ------- */
+// Na vista "Foto aérea" o mapa é desenhado sobre a foto: o robô anda pela imagem real,
+// e as linhas da grade mostram como ele a divide em células.
 function atualizarVista() {
   const temFoto = !!S.foto;
   $("#vistas").hidden = !temFoto;
   if (!temFoto) S.vista = "mapa";
-  const foto = S.vista === "foto";
-  $("#foto").hidden = !foto; cv.style.visibility = foto ? "hidden" : "visible";
   document.querySelectorAll("#vistas button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.vista === S.vista)));
-  const nota = $("#nota-foto");
-  nota.hidden = !foto;
-  nota.textContent = `O robô divide a foto em ${S.colunas}×${S.linhas} células e classifica cada uma pela cor: bege é caminho, cinza é obstáculo, verde é lavoura e vermelho é ponto suspeito.`;
+  desenharMapa();
 }
 $("#vistas").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -616,7 +619,13 @@ function carregar(d) {
   S.quadros = d.quadros.map((q) => { if (q.grid) grid = q.grid; q.gridAtual = grid; return q; });
   S.idx = 0;
   $("#caixa").style.aspectRatio = `${S.colunas} / ${S.linhas}`;
-  $("#foto").src = S.foto ? "/img/" + encodeURI(S.foto) : "";
+  S.fotoImg = null;
+  if (S.foto) {
+    const im = new Image();
+    im.onload = () => { if (S.fotoImg === im) desenharMapa(); };
+    im.src = "/img/" + encodeURI(S.foto);
+    S.fotoImg = im;
+  }
   atualizarVista();
   atualizarTudo();
   definirPlay(true);
